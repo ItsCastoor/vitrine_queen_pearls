@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { admins, roles, staff } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/auth/session";
@@ -13,7 +14,7 @@ async function getData() {
   try {
     const [allAdmins, allRoles, allStaff] = await Promise.all([
       db.select().from(admins),
-      db.select().from(roles),
+      db.select().from(roles).where(ne(roles.name, "Superadmin")),
       db.select({ id: staff.id, name: staff.name }).from(staff),
     ]);
     return { allAdmins, allRoles, allStaff };
