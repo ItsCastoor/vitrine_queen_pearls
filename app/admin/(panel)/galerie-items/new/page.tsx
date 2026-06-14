@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getResource } from "@/lib/admin/registry";
+import { resolveDynamicFields } from "@/lib/admin/queries";
 import { saveResource } from "@/app/admin/actions";
 import { ResourceForm } from "@/components/admin/ResourceForm";
 import {
@@ -19,7 +20,8 @@ export default async function NewGalleryItemPage() {
   const categories = await getGalleryCategories();
   const action = saveResource.bind(null, "galerie-items", null);
 
-  const fields = resource.fields.map((f) => {
+  const resolved = await resolveDynamicFields(resource.fields);
+  const fields = resolved.map((f) => {
     if (f.name === "categoryId") {
       return {
         ...f,

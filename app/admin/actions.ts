@@ -40,6 +40,7 @@ function buildValues(
 ): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const field of fields) {
+    if (field.virtual) continue;
     values[field.name] = coerceField(field, formData);
   }
   return values;
@@ -64,6 +65,18 @@ export async function saveResource(
     } else {
       const parsed = Number(catId);
       values.categoryId = Number.isNaN(parsed) ? null : parsed;
+    }
+  }
+
+  // Lien optionnel vers un partenariat : partnerId string → number|null.
+  // Si le champ est masqué (coche décochée), il est absent → null.
+  if ("partnerId" in values) {
+    const pid = values.partnerId;
+    if (pid === "" || pid == null) {
+      values.partnerId = null;
+    } else {
+      const parsed = Number(pid);
+      values.partnerId = Number.isNaN(parsed) ? null : parsed;
     }
   }
 

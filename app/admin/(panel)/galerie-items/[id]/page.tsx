@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getResource } from "@/lib/admin/registry";
-import { getRow } from "@/lib/admin/queries";
+import { getRow, resolveDynamicFields } from "@/lib/admin/queries";
 import { saveResource } from "@/app/admin/actions";
 import { ResourceForm } from "@/components/admin/ResourceForm";
 import {
@@ -28,7 +28,8 @@ export default async function EditGalleryItemPage({
   const categories = await getGalleryCategories();
   const action = saveResource.bind(null, "galerie-items", id);
 
-  const fields = resource.fields.map((f) => {
+  const resolved = await resolveDynamicFields(resource.fields);
+  const fields = resolved.map((f) => {
     if (f.name === "categoryId") {
       return {
         ...f,
@@ -57,6 +58,7 @@ export default async function EditGalleryItemPage({
           values={{
             ...row,
             categoryId: row.categoryId ? String(row.categoryId) : "",
+            partnerId: row.partnerId != null ? String(row.partnerId) : "",
           }}
         />
       </div>

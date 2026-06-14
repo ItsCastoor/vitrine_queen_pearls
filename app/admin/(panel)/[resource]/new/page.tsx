@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getResource } from "@/lib/admin/registry";
+import { resolveDynamicFields } from "@/lib/admin/queries";
 import { saveResource } from "@/app/admin/actions";
 import { ResourceForm } from "@/components/admin/ResourceForm";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -20,6 +21,7 @@ export default async function NewResourcePage({
   await requirePermission(resourceKey as ModuleKey);
 
   const action = saveResource.bind(null, resourceKey, null);
+  const fields = await resolveDynamicFields(resource.fields);
 
   return (
     <div>
@@ -31,7 +33,7 @@ export default async function NewResourcePage({
       </h1>
 
       <div className="mt-8">
-        <ResourceForm action={action} fields={resource.fields} values={{}} />
+        <ResourceForm action={action} fields={fields} values={{}} />
       </div>
     </div>
   );

@@ -84,6 +84,7 @@ export const posts = mysqlTable("posts", {
   coverUrl: varchar("cover_url", { length: 512 }),
   publishedAt: datetime("published_at"),
   isDraft: boolean("is_draft").notNull().default(true),
+  partnerId: bigint("partner_id", { mode: "number", unsigned: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -99,6 +100,7 @@ export const events = mysqlTable("events", {
   endsAt: datetime("ends_at"),
   status: mysqlEnum("status", ["upcoming", "past"]).notNull().default("upcoming"),
   isHighlight: boolean("is_highlight").notNull().default(false),
+  partnerId: bigint("partner_id", { mode: "number", unsigned: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -120,6 +122,7 @@ export const galleryItems = mysqlTable("gallery_items", {
   caption: varchar("caption", { length: 255 }),
   sortOrder: int("sort_order").notNull().default(0),
   showOnHome: boolean("show_on_home").notNull().default(false),
+  partnerId: bigint("partner_id", { mode: "number", unsigned: true }),
   createdAt: createdAt(),
 });
 
@@ -149,6 +152,8 @@ export const partners = mysqlTable("partners", {
   logoUrl: varchar("logo_url", { length: 512 }),
   url: varchar("url", { length: 512 }),
   description: text("description"),
+  members: text("members"),
+  scheduleJson: text("schedule_json"),
   sortOrder: int("sort_order").notNull().default(0),
 });
 

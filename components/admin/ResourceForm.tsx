@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import type { FieldDef } from "@/lib/admin/registry";
+import { SCHEDULE_DAYS, parseSchedule } from "@/lib/partnership/schedule";
 import { ImageField } from "./ImageField";
 
 function toDateTimeLocal(value: unknown): string {
@@ -35,6 +36,38 @@ function SubmitButton() {
 const inputClass =
   "w-full rounded-lg border border-or/30 bg-white/70 px-4 py-3 outline-none focus:border-or";
 
+function ScheduleField({
+  name,
+  defaultValue,
+}: {
+  name: string;
+  defaultValue: unknown;
+}) {
+  const [days, setDays] = useState<Record<string, string>>(() =>
+    parseSchedule(defaultValue),
+  );
+
+  return (
+    <div className="space-y-2">
+      <input type="hidden" name={name} value={JSON.stringify(days)} />
+      {SCHEDULE_DAYS.map((d) => (
+        <div key={d.key} className="flex items-center gap-3">
+          <span className="w-24 shrink-0 text-sm text-ink/70">{d.label}</span>
+          <input
+            type="text"
+            value={days[d.key] ?? ""}
+            placeholder="—"
+            onChange={(e) =>
+              setDays((prev) => ({ ...prev, [d.key]: e.target.value }))
+            }
+            className={inputClass}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ResourceForm({
   action,
   fields,
@@ -51,10 +84,20 @@ export function ResourceForm({
   const [watched, setWatched] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     for (const f of fields) {
-      if (conditionFields.has(f.name)) {
+      if (!conditionFields.has(f.name)) continue;
+      if (f.type === "boolean") {
+        // Une coche de bascule est cochée si un champ qu'elle contrôle a déjà une valeur.
+        const controlled = fields.filter((x) => x.showIf?.field === f.name);
+        const anySet = controlled.some((x) => {
+          const cv = values[x.name];
+          return cv != null && cv !== "";
+        });
+        init[f.name] = anySet || Boolean(values[f.name]) ? "true" : "false";
+      } else if (f.type === "select") {
         init[f.name] =
-          (values[f.name] as string) ??
-          (f.type === "select" ? (f.options?.[0]?.value ?? "") : "");
+          (values[f.name] as string) ?? (f.options?.[0]?.value ?? "");
+      } else {
+        init[f.name] = (values[f.name] as string) ?? "";
       }
     }
     return init;
@@ -133,11 +176,28 @@ export function ResourceForm({
                 <input
                   name={f.name}
                   type="checkbox"
-                  defaultChecked={Boolean(v)}
+                  defaultChecked={
+                    conditionFields.has(f.name)
+                      ? watched[f.name] === "true"
+                      : Boolean(v)
+                  }
+                  onChange={
+                    conditionFields.has(f.name)
+                      ? (e) =>
+                          setWatched((w) => ({
+                            ...w,
+                            [f.name]: e.target.checked ? "true" : "false",
+                          }))
+                      : undefined
+                  }
                   className="h-5 w-5 accent-or"
                 />
                 <span className="text-sm text-ink/70">Oui</span>
               </label>
+            )}
+
+            {f.type === "schedule" && (
+              <ScheduleField name={f.name} defaultValue={v} />
             )}
 
             {f.type === "datetime" && (

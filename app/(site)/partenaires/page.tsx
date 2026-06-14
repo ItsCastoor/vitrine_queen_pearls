@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import { getPartners } from "@/lib/data";
 import { PageHeader } from "@/components/PageHeader";
 import { PearlDivider } from "@/components/PearlDivider";
@@ -64,20 +65,14 @@ export default async function PartenairesPage() {
                     )}
                   </>
                 );
-                return p.url ? (
-                  <a
+                return (
+                  <Link
                     key={p.id}
-                    href={p.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={`/partenaires/${p.id}`}
                     className="qp-card border-transparent p-8 text-center"
                   >
                     {inner}
-                  </a>
-                ) : (
-                  <div key={p.id} className="qp-card border-transparent p-8 text-center">
-                    {inner}
-                  </div>
+                  </Link>
                 );
               })}
             </div>

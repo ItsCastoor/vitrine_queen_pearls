@@ -10,7 +10,7 @@ export const PARTNERSHIP_FORM_INTRO = {
 export const PARTNERSHIP_FORM: FormSection[] = [
   {
     id: "club",
-    title: "🌸 Informations sur votre club",
+    title: "Informations sur votre club",
     questions: [
       {
         id: "club_nom",
@@ -46,7 +46,7 @@ export const PARTNERSHIP_FORM: FormSection[] = [
   },
   {
     id: "presentation",
-    title: "🐴 Présentation de votre club",
+    title: "Présentation de votre club",
     questions: [
       {
         id: "club_logo",
@@ -91,7 +91,7 @@ export const PARTNERSHIP_FORM: FormSection[] = [
   },
   {
     id: "projet",
-    title: "✨ Votre projet de collaboration",
+    title: "Votre projet de collaboration",
     questions: [
       {
         id: "type_partenariat",
@@ -113,7 +113,7 @@ export const PARTNERSHIP_FORM: FormSection[] = [
   },
   {
     id: "activite",
-    title: "📅 Choix de l'activité",
+    title: "Choix de l'activité",
     questions: [
       {
         id: "activite_choisie",
@@ -141,7 +141,7 @@ export const PARTNERSHIP_FORM: FormSection[] = [
   },
   {
     id: "organisation",
-    title: "🎀 Organisation de la collaboration",
+    title: "Organisation de la collaboration",
     questions: [
       {
         id: "nb_participants",
@@ -172,7 +172,7 @@ export const PARTNERSHIP_FORM: FormSection[] = [
   },
   {
     id: "vision",
-    title: "💎 Votre vision",
+    title: "Votre vision",
     questions: [
       {
         id: "apport",
@@ -197,7 +197,7 @@ export const PARTNERSHIP_FORM: FormSection[] = [
   },
   {
     id: "derniere",
-    title: "🤍 Une dernière question…",
+    title: "Une dernière question…",
     questions: [
       {
         id: "pourquoi",

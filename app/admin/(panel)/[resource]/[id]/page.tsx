@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getResource } from "@/lib/admin/registry";
-import { getRow } from "@/lib/admin/queries";
+import { getRow, resolveDynamicFields } from "@/lib/admin/queries";
 import { saveResource } from "@/app/admin/actions";
 import { ResourceForm } from "@/components/admin/ResourceForm";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -24,6 +24,11 @@ export default async function EditResourcePage({
   if (!row) notFound();
 
   const action = saveResource.bind(null, resourceKey, id);
+  const fields = await resolveDynamicFields(resource.fields);
+  const values =
+    row.partnerId != null
+      ? { ...row, partnerId: String(row.partnerId) }
+      : row;
 
   return (
     <div>
@@ -35,7 +40,7 @@ export default async function EditResourcePage({
       </h1>
 
       <div className="mt-8">
-        <ResourceForm action={action} fields={resource.fields} values={row} />
+        <ResourceForm action={action} fields={fields} values={values} />
       </div>
     </div>
   );

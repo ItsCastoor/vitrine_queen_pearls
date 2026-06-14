@@ -38,6 +38,29 @@ async function main() {
   `);
   console.log("✔ Table partnership_applications prête.");
 
+  // Colonnes pour les détails de collaboration sur la table partners
+  await conn.execute(`
+    ALTER TABLE \`partners\`
+    ADD COLUMN IF NOT EXISTS \`members\` text NULL,
+    ADD COLUMN IF NOT EXISTS \`schedule_json\` text NULL;
+  `);
+  console.log("✔ Colonnes partners (members, schedule_json) prêtes.");
+
+  // Liens optionnels vers un partenariat (collaboration)
+  await conn.execute(`
+    ALTER TABLE \`posts\`
+    ADD COLUMN IF NOT EXISTS \`partner_id\` bigint unsigned NULL;
+  `);
+  await conn.execute(`
+    ALTER TABLE \`events\`
+    ADD COLUMN IF NOT EXISTS \`partner_id\` bigint unsigned NULL;
+  `);
+  await conn.execute(`
+    ALTER TABLE \`gallery_items\`
+    ADD COLUMN IF NOT EXISTS \`partner_id\` bigint unsigned NULL;
+  `);
+  console.log("✔ Colonnes partner_id (posts, events, gallery_items) prêtes.");
+
   // 2. Conversion sans perte de utf8mb3 → utf8mb4 pour toutes les tables concernées
   const [rows] = await conn.query<mysql.RowDataPacket[]>(
     `SELECT TABLE_NAME, TABLE_COLLATION

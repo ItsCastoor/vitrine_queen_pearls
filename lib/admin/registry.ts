@@ -23,6 +23,7 @@ export type FieldType =
   | "datetime"
   | "image"
   | "select"
+  | "schedule"
   | "role-fields";
 
 export interface FieldDef {
@@ -35,6 +36,10 @@ export interface FieldDef {
   help?: string;
   /** N'affiche ce champ que si un autre champ a la valeur indiquée. */
   showIf?: { field: string; value: string | string[] };
+  /** Champ d'interface non persisté en base (ex. coche de bascule). */
+  virtual?: boolean;
+  /** Remplit dynamiquement les options depuis la base au rendu. */
+  dynamicOptions?: "partners";
 }
 
 export interface ResourceDef {
@@ -70,6 +75,14 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: "coverUrl", label: "Image de couverture", type: "image", uploadCategory: "posts" },
       { name: "publishedAt", label: "Date de publication", type: "datetime" },
       { name: "isDraft", label: "Brouillon (non visible)", type: "boolean" },
+      { name: "isCollab", label: "Lié à une collaboration", type: "boolean", virtual: true },
+      {
+        name: "partnerId",
+        label: "Partenaire associé",
+        type: "select",
+        dynamicOptions: "partners",
+        showIf: { field: "isCollab", value: "true" },
+      },
     ],
   },
   evenements: {
@@ -101,6 +114,14 @@ export const RESOURCES: Record<string, ResourceDef> = {
         ],
       },
       { name: "isHighlight", label: "Mettre en avant (accueil)", type: "boolean" },
+      { name: "isCollab", label: "Lié à une collaboration", type: "boolean", virtual: true },
+      {
+        name: "partnerId",
+        label: "Partenaire associé",
+        type: "select",
+        dynamicOptions: "partners",
+        showIf: { field: "isCollab", value: "true" },
+      },
     ],
   },
   staff: {
@@ -179,6 +200,14 @@ export const RESOURCES: Record<string, ResourceDef> = {
         type: "boolean",
         help: "Cochez jusqu'à 3 photos : elles apparaîtront dans la section « images fortes » de l'accueil, triées par Ordre.",
       },
+      { name: "isCollab", label: "Lié à une collaboration", type: "boolean", virtual: true },
+      {
+        name: "partnerId",
+        label: "Partenaire associé",
+        type: "select",
+        dynamicOptions: "partners",
+        showIf: { field: "isCollab", value: "true" },
+      },
     ],
   },
   tenues: {
@@ -220,6 +249,18 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: "logoUrl", label: "Logo", type: "image", uploadCategory: "partners" },
       { name: "url", label: "Lien (URL)", type: "text" },
       { name: "description", label: "Description", type: "textarea" },
+      {
+        name: "members",
+        label: "Membres concernés",
+        type: "textarea",
+        help: "Un membre par ligne. Affichés sous forme de liste sur la page de la collaboration.",
+      },
+      {
+        name: "scheduleJson",
+        label: "Emploi du temps de la collaboration",
+        type: "schedule",
+        help: "Renseignez l'activité prévue pour chaque jour. Laissez vide les jours sans activité.",
+      },
       { name: "sortOrder", label: "Ordre", type: "number" },
     ],
   },

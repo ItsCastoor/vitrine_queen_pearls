@@ -176,6 +176,52 @@ export const getOutfits = () =>
 export const getPartners = () =>
   safe(() => db.select().from(partners).orderBy(asc(partners.sortOrder)), []);
 
+export const getPartnerById = (id: number) =>
+  safe(
+    async () => {
+      const rows = await db
+        .select()
+        .from(partners)
+        .where(eq(partners.id, id))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+    null,
+  );
+
+export const getPartnerPosts = (partnerId: number) =>
+  safe(
+    () =>
+      db
+        .select()
+        .from(posts)
+        .where(and(eq(posts.partnerId, partnerId), eq(posts.isDraft, false)))
+        .orderBy(desc(posts.publishedAt)),
+    [],
+  );
+
+export const getPartnerEvents = (partnerId: number) =>
+  safe(
+    () =>
+      db
+        .select()
+        .from(events)
+        .where(eq(events.partnerId, partnerId))
+        .orderBy(desc(events.startsAt)),
+    [],
+  );
+
+export const getPartnerGalleryItems = (partnerId: number) =>
+  safe(
+    () =>
+      db
+        .select()
+        .from(galleryItems)
+        .where(eq(galleryItems.partnerId, partnerId))
+        .orderBy(asc(galleryItems.sortOrder)),
+    [],
+  );
+
 export const getFaq = () =>
   safe(() => db.select().from(faqEntries).orderBy(asc(faqEntries.sortOrder)), []);
 

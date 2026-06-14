@@ -1,8 +1,13 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { sql, asc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { getResource } from "@/lib/admin/registry";
-import { guestbookEntries, recruitmentApplications, partnershipApplications } from "@/lib/db/schema";
+import { getResource, type FieldDef } from "@/lib/admin/registry";
+import {
+  guestbookEntries,
+  recruitmentApplications,
+  partnershipApplications,
+  partners,
+} from "@/lib/db/schema";
 
 export type NavBadges = Record<string, number>;
 
@@ -86,4 +91,33 @@ export async function countRows(resourceKey: string): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+/**
+ * Remplit les options des champs `dynamicOptions: "partners"` depuis la base.
+ * Renvoie une nouvelle liste de champs prête à passer au formulaire.
+ */
+export async function resolveDynamicFields(
+  fields: FieldDef[],
+): Promise<FieldDef[]> {
+  const needsPartners = fields.some((f) => f.dynamicOptions === "partners");
+  if (!needsPartners) return fields;
+
+  let partnerOptions: { value: string; label: string }[] = [];
+  try {
+    const rows = await db
+      .select({ id: partners.id, name: partners.name })
+      .from(partners)
+      .orderBy(asc(partners.sortOrder));
+    partnerOptions = [
+      { value: "", label: "— Choisir un partenaire —" },
+      ...rows.map((r) => ({ value: String(r.id), label: r.name })),
+    ];
+  } catch {
+    partnerOptions = [{ value: "", label: "— Choisir un partenaire —" }];
+  }
+
+  return fields.map((f) =>
+    f.dynamicOptions === "partners" ? { ...f, options: partnerOptions } : f,
+  );
 }
