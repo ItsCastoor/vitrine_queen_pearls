@@ -7,8 +7,8 @@ const COOKIE_NAME = "qp_admin_session";
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // /admin/login reste accessible
-  if (pathname === "/admin/login") {
+  // pages publiques admin (pas de session requise)
+  if (pathname === "/admin/login" || pathname.startsWith("/admin/setup/")) {
     return NextResponse.next();
   }
 
