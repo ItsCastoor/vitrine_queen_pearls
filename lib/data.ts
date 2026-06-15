@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   posts,
@@ -59,18 +59,16 @@ export const getPostBySlug = (slug: string) =>
     null,
   );
 
-export const getEvents = (status?: "upcoming" | "past") =>
-  safe(
-    () =>
-      status
-        ? db
-            .select()
-            .from(events)
-            .where(eq(events.status, status))
-            .orderBy(desc(events.startsAt))
-        : db.select().from(events).orderBy(desc(events.startsAt)),
-    [],
-  );
+export const getEvents = (filter?: "upcoming" | "past") =>
+  safe(() => {
+    const now = new Date();
+    const base = db.select().from(events);
+    if (filter === "upcoming")
+      return base.where(gte(events.startsAt, now)).orderBy(asc(events.startsAt));
+    if (filter === "past")
+      return base.where(lt(events.startsAt, now)).orderBy(desc(events.startsAt));
+    return base.orderBy(desc(events.startsAt));
+  }, []);
 
 export const getHighlightEvents = () =>
   safe(
@@ -78,7 +76,7 @@ export const getHighlightEvents = () =>
       db
         .select()
         .from(events)
-        .where(eq(events.status, "upcoming"))
+        .where(gte(events.startsAt, new Date()))
         .orderBy(asc(events.startsAt))
         .limit(3),
     [],

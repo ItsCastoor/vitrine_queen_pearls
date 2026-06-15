@@ -94,7 +94,6 @@ export const RESOURCES: Record<string, ResourceDef> = {
     slugFrom: "title",
     listColumns: [
       { name: "title", label: "Titre" },
-      { name: "status", label: "Statut" },
       { name: "startsAt", label: "Début" },
     ],
     fields: [
@@ -104,15 +103,6 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: "coverUrl", label: "Image", type: "image", uploadCategory: "events" },
       { name: "startsAt", label: "Date de début", type: "datetime" },
       { name: "endsAt", label: "Date de fin", type: "datetime" },
-      {
-        name: "status",
-        label: "Statut",
-        type: "select",
-        options: [
-          { value: "upcoming", label: "À venir" },
-          { value: "past", label: "Passé" },
-        ],
-      },
       { name: "isHighlight", label: "Mettre en avant (accueil)", type: "boolean" },
       { name: "isCollab", label: "Lié à une collaboration", type: "boolean", virtual: true },
       {
