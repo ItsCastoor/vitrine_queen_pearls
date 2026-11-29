@@ -57,6 +57,15 @@ export async function saveResource(
 
   const values = buildValues(resource.fields, formData);
 
+  // Champs obligatoires (hors cases à cocher) : refus clair plutôt qu'une erreur de la base.
+  for (const field of resource.fields) {
+    if (!field.required || field.virtual || field.type === "boolean") continue;
+    const v = values[field.name];
+    if (v == null || v === "") {
+      throw new Error(`Champ obligatoire manquant : ${field.label}.`);
+    }
+  }
+
   // Logique spéciale pour galerie-items : categoryId string → number|null
   if (resourceKey === "galerie-items" && "categoryId" in values) {
     const catId = values.categoryId;

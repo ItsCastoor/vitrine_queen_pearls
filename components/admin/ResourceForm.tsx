@@ -238,6 +238,7 @@ export function ResourceForm({
                 name={f.name}
                 defaultValue={(v as string) ?? ""}
                 category={f.uploadCategory}
+                required={f.required}
               />
             )}
 
