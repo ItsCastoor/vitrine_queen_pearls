@@ -1,24 +1,11 @@
-export type QuestionType = "short" | "para" | "radio" | "checkbox" | "file";
+import type { FormSection } from "@/lib/forms/types";
 
-export interface Question {
-  id: string;
-  label: string;
-  help?: string;
-  type: QuestionType;
-  required?: boolean;
-  /** Rend la question obligatoire seulement si une autre question a une valeur spécifique. */
-  requiredIf?: { field: string; value: string | string[] };
-  options?: string[];
-  /** Pour les cases à cocher : impose que toutes les options soient cochées. */
-  requireAll?: boolean;
-}
-
-export interface FormSection {
-  id: string;
-  title: string;
-  questions: Question[];
-}
-
+/**
+ * Version d'origine du formulaire de candidature membre.
+ * Le formulaire réellement affiché est celui de l'admin (`lib/forms/store.ts`) ;
+ * celui-ci sert tant qu'il n'a pas été modifié, et de repli pour relire d'anciennes
+ * candidatures. Voir `lib/forms/registry.ts`.
+ */
 export const MEMBER_FORM_INTRO = {
   title: "Formulaire des Queen Pearls",
   description:
@@ -215,63 +202,3 @@ export const MEMBER_FORM: FormSection[] = [
     ],
   },
 ];
-
-export const MEMBER_QUESTIONS: Question[] = MEMBER_FORM.flatMap(
-  (s) => s.questions,
-);
-
-export type MemberAnswers = Record<string, string | string[]>;
-
-/** Valide un jeu de réponses contre une liste de questions. Retourne le 1er message d'erreur ou null. */
-export function validateAnswers(
-  questions: Question[],
-  answers: MemberAnswers,
-): string | null {
-  for (const q of questions) {
-    const value = answers[q.id];
-    
-    let isRequired = q.required ?? false;
-    
-    // Si la question a une condition requiredIf, vérifier si elle est activée
-    if (!isRequired && q.requiredIf) {
-      const condValue = answers[q.requiredIf.field];
-      const expectedValue = q.requiredIf.value;
-      
-      if (Array.isArray(expectedValue)) {
-        // Si expectedValue est un tableau, vérifier si condValue contient l'une des valeurs
-        isRequired = Array.isArray(condValue)
-          ? expectedValue.some((v) => condValue.includes(v))
-          : expectedValue.includes(String(condValue));
-      } else {
-        // Comparaison simple
-        isRequired = condValue === expectedValue;
-      }
-    }
-    
-    if (!isRequired) continue;
-
-    if (q.type === "file") {
-      // Le fichier est géré côté client dans le wizard et validé dans l'action
-      continue;
-    } else if (q.type === "checkbox") {
-      const arr = Array.isArray(value) ? value : [];
-      if (q.requireAll) {
-        if (arr.length < (q.options?.length ?? 0)) {
-          return `Merci de cocher toutes les cases : « ${q.label} »`;
-        }
-      } else if (arr.length === 0) {
-        return `Merci de répondre à : « ${q.label} »`;
-      }
-    } else {
-      if (typeof value !== "string" || value.trim().length === 0) {
-        return `Merci de répondre à : « ${q.label} »`;
-      }
-    }
-  }
-  return null;
-}
-
-/** Valide les réponses du formulaire membre. */
-export function validateMemberAnswers(answers: MemberAnswers): string | null {
-  return validateAnswers(MEMBER_QUESTIONS, answers);
-}

@@ -1,6 +1,9 @@
-import type { FormSection, Question, MemberAnswers } from "@/lib/recruitment/member-form";
-import { validateAnswers } from "@/lib/recruitment/member-form";
+import type { FormSection } from "@/lib/forms/types";
 
+/**
+ * Version d'origine du formulaire de partenariat (voir `lib/forms/registry.ts`).
+ * Le formulaire réellement affiché est celui de l'admin (`lib/forms/store.ts`).
+ */
 export const PARTNERSHIP_FORM_INTRO = {
   title: "Formulaire de partenariat — Queen Pearls",
   description:
@@ -209,13 +212,3 @@ export const PARTNERSHIP_FORM: FormSection[] = [
     ],
   },
 ];
-
-export const PARTNERSHIP_QUESTIONS: Question[] = PARTNERSHIP_FORM.flatMap(
-  (s) => s.questions,
-);
-
-export function validatePartnershipAnswers(
-  answers: MemberAnswers,
-): string | null {
-  return validateAnswers(PARTNERSHIP_QUESTIONS, answers);
-}

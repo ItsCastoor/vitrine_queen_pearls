@@ -224,6 +224,19 @@ export const partnershipApplications = mysqlTable("partnership_applications", {
   createdAt: createdAt(),
 });
 
+/**
+ * Surcharge d'un formulaire dynamique (candidature membre, instructrice,
+ * partenariat). Une ligne = un formulaire modifié depuis l'admin, en JSON
+ * (`FormDefinition`, voir lib/forms/types.ts). Pas de ligne : c'est la version
+ * d'origine, conservée dans le code (lib/forms/registry.ts), qui s'affiche.
+ * Créée par `npm run db:setup-forms`.
+ */
+export const formDefinitions = mysqlTable("form_definitions", {
+  formKey: varchar("form_key", { length: 64 }).primaryKey(),
+  definition: longtext("definition").notNull(),
+  updatedAt: updatedAt(),
+});
+
 export type Role = typeof roles.$inferSelect;
 export type RolePermission = typeof rolePermissions.$inferSelect;
 export type Admin = typeof admins.$inferSelect;

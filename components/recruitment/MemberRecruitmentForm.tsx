@@ -1,15 +1,17 @@
 "use client";
 
-import { MEMBER_FORM, MEMBER_FORM_INTRO } from "@/lib/recruitment/member-form";
+import type { FormDefinition } from "@/lib/forms/types";
 import { submitMemberRecruitment } from "@/app/actions/public";
 import { RecruitmentWizard } from "./RecruitmentWizard";
 
-export function MemberRecruitmentForm() {
+export function MemberRecruitmentForm({ definition }: { definition: FormDefinition }) {
   return (
     <RecruitmentWizard
-      sections={MEMBER_FORM}
-      formTitle={MEMBER_FORM_INTRO.title}
+      sections={definition.sections}
+      formTitle={definition.title}
       action={submitMemberRecruitment}
+      successTitle={definition.successTitle}
+      successMessage={definition.successMessage}
     />
   );
 }

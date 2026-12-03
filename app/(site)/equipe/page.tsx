@@ -1,6 +1,9 @@
 import type {Metadata} from "next";
 import Image from "next/image";
 import {getStaff, getStaffRecruitmentStatus} from "@/lib/data";
+import {loadAllForms} from "@/lib/forms/store";
+import {STAFF_FORMS} from "@/lib/recruitment/staff-forms";
+import type {FormKey} from "@/lib/forms/registry";
 import {PageHeader} from "@/components/PageHeader";
 import {EmptyState} from "@/components/EmptyState";
 import {PearlDivider} from "@/components/PearlDivider";
@@ -12,6 +15,13 @@ export const metadata: Metadata = { title: "Équipe" };
 export default async function EquipePage() {
   const members = await getStaff();
   const staffRecruitmentStatus = await getStaffRecruitmentStatus();
+  const forms = await loadAllForms();
+  const staffForms = STAFF_FORMS.map((f) => ({
+    id: f.id,
+    discipline: f.discipline,
+    image: f.image,
+    definition: forms[f.id as FormKey].definition,
+  }));
 
   return (
     <>
@@ -66,7 +76,7 @@ export default async function EquipePage() {
           </p>
         </div>
         <div className="mt-10">
-          <StaffRecruitmentSection staffOpen={staffRecruitmentStatus} />
+          <StaffRecruitmentSection forms={staffForms} staffOpen={staffRecruitmentStatus} />
         </div>
       </section>
     </>

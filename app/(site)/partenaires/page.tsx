@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { getPartners } from "@/lib/data";
+import { getFormDefinition } from "@/lib/forms/store";
 import { PageHeader } from "@/components/PageHeader";
 import { PearlDivider } from "@/components/PearlDivider";
 import { PartnershipForm } from "@/components/partnership/PartnershipForm";
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "Partenaires" };
 
 export default async function PartenairesPage() {
   const partners = await getPartners();
+  const partnershipForm = await getFormDefinition("partnership");
 
   return (
     <>
@@ -87,14 +89,14 @@ export default async function PartenairesPage() {
             <h2 className="qp-title mt-2 text-3xl text-ink">
               Proposer un partenariat
             </h2>
-            <p className="mt-3 font-serif text-lg text-greypearl">
-              Nous croyons que chaque rencontre entre clubs est une occasion de créer
-              de beaux souvenirs. Remplissez ce formulaire pour nous proposer une
-              collaboration — chaque proposition est étudiée avec attention. 🤍
-            </p>
+            {partnershipForm.intro && (
+              <p className="mt-3 whitespace-pre-line font-serif text-lg text-greypearl">
+                {partnershipForm.intro}
+              </p>
+            )}
           </div>
           <div className="mt-8">
-            <PartnershipForm />
+            <PartnershipForm definition={partnershipForm} />
           </div>
         </div>
       </section>

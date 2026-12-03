@@ -2,15 +2,29 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { STAFF_FORMS } from "@/lib/recruitment/staff-forms";
+import type { FormDefinition } from "@/lib/forms/types";
 import { submitStaffRecruitment } from "@/app/actions/public";
 import { RecruitmentWizard } from "./RecruitmentWizard";
 
-export function StaffRecruitmentSection({ staffOpen = {} }: { staffOpen?: Record<string, boolean> }) {
+/** Une discipline : sa carte (statique) et son formulaire (modifiable depuis l'admin). */
+export interface StaffFormView {
+  id: string;
+  discipline: string;
+  image: string;
+  definition: FormDefinition;
+}
+
+export function StaffRecruitmentSection({
+  forms,
+  staffOpen = {},
+}: {
+  forms: StaffFormView[];
+  staffOpen?: Record<string, boolean>;
+}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
-  const active = STAFF_FORMS.find((f) => f.id === activeId) ?? null;
+  const active = forms.find((f) => f.id === activeId) ?? null;
 
   function select(id: string) {
     setActiveId(id);
@@ -22,7 +36,7 @@ export function StaffRecruitmentSection({ staffOpen = {} }: { staffOpen?: Record
   return (
     <div>
       <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-        {STAFF_FORMS.map((form) => {
+        {forms.map((form) => {
           const isActive = form.id === activeId;
           const isOpen = staffOpen[form.id];
 
@@ -72,19 +86,20 @@ export function StaffRecruitmentSection({ staffOpen = {} }: { staffOpen?: Record
         {active && staffOpen[active.id] && (
           <div className="mx-auto mt-12 max-w-2xl">
             <h3 className="qp-title text-center text-3xl text-ink">
-              {active.title}
+              {active.definition.title}
             </h3>
             <p className="mt-2 text-center font-serif text-lg text-greypearl">
-              {active.intro}
+              {active.definition.intro}
             </p>
             <div className="mt-8">
               <RecruitmentWizard
                 key={active.id}
-                sections={active.sections}
-                formTitle={active.title}
+                sections={active.definition.sections}
+                formTitle={active.definition.title}
                 action={submitStaffRecruitment}
                 formId={active.id}
-                successMessage={active.successMessage}
+                successTitle={active.definition.successTitle}
+                successMessage={active.definition.successMessage}
               />
             </div>
           </div>

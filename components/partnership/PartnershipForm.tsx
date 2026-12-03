@@ -1,20 +1,17 @@
 "use client";
 
-import {
-  PARTNERSHIP_FORM,
-  PARTNERSHIP_FORM_INTRO,
-} from "@/lib/partnership/partnership-form";
+import type { FormDefinition } from "@/lib/forms/types";
 import { submitPartnership } from "@/app/actions/public";
 import { RecruitmentWizard } from "@/components/recruitment/RecruitmentWizard";
 
-export function PartnershipForm() {
+export function PartnershipForm({ definition }: { definition: FormDefinition }) {
   return (
     <RecruitmentWizard
-      sections={PARTNERSHIP_FORM}
-      formTitle={PARTNERSHIP_FORM_INTRO.title}
+      sections={definition.sections}
+      formTitle={definition.title}
       action={submitPartnership}
-      successTitle="Proposition envoyée 🤍"
-      successMessage="Merci pour votre proposition ! Votre demande sera étudiée avec attention par l'équipe des Queen Pearls. À bientôt pour écrire un nouveau souvenir ensemble."
+      successTitle={definition.successTitle}
+      successMessage={definition.successMessage}
     />
   );
 }

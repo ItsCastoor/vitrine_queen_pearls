@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getAllSettings, getSetting } from "@/lib/settings";
 import { getFaq, isRecruitmentOpen } from "@/lib/data";
+import { getFormDefinition } from "@/lib/forms/store";
 import { PageHeader } from "@/components/PageHeader";
 import { PearlDivider } from "@/components/PearlDivider";
 import { MemberRecruitmentForm } from "@/components/recruitment/MemberRecruitmentForm";
@@ -12,6 +13,7 @@ export default async function RecrutementPage() {
   const s = await getAllSettings();
   const faq = await getFaq();
   const membersOpen = await isRecruitmentOpen("members");
+  const memberForm = await getFormDefinition("member");
 
   const attentes = [
     "Une présence régulière et bienveillante",
@@ -76,12 +78,14 @@ export default async function RecrutementPage() {
           <h2 className="qp-title text-center text-3xl text-ink">
             Formulaire de candidature · Membre
           </h2>
-          <p className="mt-2 text-center font-serif text-lg text-greypearl">
-            Réponds avec sérieux et sincérité — la sélection est renforcée.
-          </p>
+          {memberForm.intro && (
+            <p className="mt-2 whitespace-pre-line text-center font-serif text-lg text-greypearl">
+              {memberForm.intro}
+            </p>
+          )}
           {membersOpen ? (
               <div className="mt-8">
-                <MemberRecruitmentForm />
+                <MemberRecruitmentForm definition={memberForm} />
               </div>
           ) : (
               <div className="qp-card bg-rose/20 border border-rose-pearl/30 p-8 text-center">

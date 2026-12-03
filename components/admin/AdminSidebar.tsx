@@ -27,9 +27,9 @@ export function AdminSidebar({
     router.refresh();
   }
 
-  const linkClass = (href: string) =>
+  const linkClass = (href: string, matchChildren = false) =>
     `flex items-center justify-between gap-2 rounded-lg px-4 py-2 text-sm transition-colors ${
-      pathname === href
+      pathname === href || (matchChildren && pathname.startsWith(`${href}/`))
         ? "bg-or/20 text-or-deep"
         : "text-ink/70 hover:bg-rose/40 hover:text-ink"
     }`;
@@ -76,6 +76,12 @@ export function AdminSidebar({
               </Link>
             ))}
           </>
+        )}
+
+        {(can("recrutement") || can("partenaires")) && (
+          <Link href="/admin/formulaires" className={linkClass("/admin/formulaires", true)}>
+            Formulaires
+          </Link>
         )}
 
         <p className="qp-overline mt-5 mb-2 px-4">Réglages</p>

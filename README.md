@@ -102,13 +102,24 @@ npm run db:seed
 > déjà en place** — l'erreur est sans danger. Pour les évolutions de schéma ultérieures, utilisez
 > le workflow de migrations (`db:generate` puis `db:migrate`) plutôt que `db:push`.
 
-### 5. Lancer le serveur de développement
+### 5. Créer la table des formulaires dynamiques
+
+```bash
+# Idempotent : crée la table form_definitions si elle n'existe pas (aucune donnée écrite)
+npm run db:setup-forms
+```
+
+Tant que cette commande n'a pas été lancée, le site fonctionne avec les formulaires d'origine ;
+seul l'enregistrement depuis `/admin/formulaires` est impossible. Voir
+[Formulaires dynamiques](#-formulaires-dynamiques).
+
+### 6. Lancer le serveur de développement
 
 ```bash
 npm run dev
 ```
 
-### 6. Déploiement Plesk / Node.js
+### 7. Déploiement Plesk / Node.js
 
 Après le build, Plesk doit lancer l'application Node, pas servir `.next/` comme un site statique.
 
@@ -142,6 +153,52 @@ Ouvrir [http://localhost:3000](http://localhost:3000) pour la vitrine, [http://l
 | `npm run db:push`       | Synchronise la BDD avec le schéma (dev rapide)       |
 | `npm run db:migrate`    | Applique les migrations SQL (prod)                   |
 | `npm run db:seed`       | Crée le compte admin initial                         |
+| `npm run db:setup-forms`| Crée la table des formulaires dynamiques             |
+
+---
+
+## 🧩 Formulaires dynamiques
+
+Les cinq formulaires du site se construisent depuis **`/admin/formulaires`** (aussi accessible
+par les liens « Modifier le formulaire » des pages Candidatures et Partenariats) :
+
+| Clé              | Formulaire                  | Public            | Droit requis   |
+|------------------|-----------------------------|-------------------|----------------|
+| `member`         | Candidature membre          | `/recrutement`    | `recrutement`  |
+| `staff_dressage` | Candidature instructrice    | `/equipe`         | `recrutement`  |
+| `staff_saut`     | Candidature instructrice    | `/equipe`         | `recrutement`  |
+| `staff_western`  | Candidature instructrice    | `/equipe`         | `recrutement`  |
+| `partnership`    | Demande de partenariat      | `/partenaires`    | `partenaires`  |
+
+**Principe.** Un formulaire est un document JSON (`lib/forms/types.ts`) : un titre, une
+introduction, un message de confirmation et des **sections** de **questions** (réponse courte,
+paragraphe, choix unique, liste déroulante, cases à cocher, date, nombre, image), chacune avec
+son aide, son caractère obligatoire, sa condition « obligatoire seulement si… » et, pour les
+cases à cocher, « toutes doivent être cochées ».
+
+- **Version d'origine** : les formulaires historiques restent dans le code
+  (`lib/recruitment/member-form.ts`, `staff-forms.ts`, `lib/partnership/partnership-form.ts`,
+  rassemblés dans `lib/forms/registry.ts`). C'est ce qui s'affiche tant qu'on n'a rien modifié.
+- **Personnalisation** : « Enregistrer » écrit le document dans la table `form_definitions`
+  (une ligne par formulaire) et le met en ligne immédiatement. « Revenir à la version d'origine »
+  supprime la ligne.
+- **Candidatures déjà reçues** : jamais modifiées. À la relecture (admin), les réponses
+  s'affichent selon le formulaire actuel ; une réponse à une question renommée ou retirée
+  depuis garde son libellé d'origine (`lib/forms/view.ts`).
+- **Champs reliés** (🔒) : certaines questions alimentent la fiche de candidature (pseudo,
+  Discord, âge, logo du partenaire…). Leur texte se modifie, elles ne se suppriment pas et ne
+  changent pas de type. La liste est dans `lockedQuestionIds` de `lib/forms/registry.ts` ;
+  si une nouvelle donnée doit alimenter une colonne, ajoutez son identifiant ici **et** lisez-la
+  dans l'action correspondante de `app/actions/public.ts`.
+- **Import Google Forms** : depuis l'éditeur, un lien de formulaire Google *public* est converti
+  et **ajouté à la suite** du formulaire (rien n'est remplacé). Seules les adresses
+  `docs.google.com/forms` et `forms.gle` sont appelées (`lib/forms/google-import.ts`).
+- **Sécurité** : le serveur ne fait pas confiance au navigateur. Chaque envoi est revalidé
+  contre le formulaire du moment (`lib/forms/answers.ts`) : options inconnues, questions
+  inventées et textes démesurés sont refusés ou écartés.
+
+Ajouter une discipline d'instructrice : l'ajouter dans `STAFF_FORMS` **et** dans `FORM_KEYS`
+(`lib/forms/registry.ts` ; une garde échoue au démarrage si les deux divergent).
 
 ---
 
@@ -153,6 +210,7 @@ app/                    # Pages (publiques + /admin)
 lib/
   db/                   # Drizzle (client, schema, migrations)
   auth/                 # Sessions, bcrypt
+  forms/                # Formulaires dynamiques (types, réponses, registre, stockage, import Google)
   uploads.ts            # Helper d'upload
 public/uploads/         # Images uploadées par l'admin (non versionnées)
 scripts/seed-admin.ts   # Bootstrap du compte admin

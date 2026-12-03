@@ -9,15 +9,12 @@ import {
 } from "@/lib/db/schema";
 import { notifyDiscord } from "@/lib/discord";
 import { saveUpload } from "@/lib/uploads";
+import { answerToText, sanitizeAnswers, type Answers } from "@/lib/forms/answers";
+import { FORM_REGISTRY, isFormKey, type FormKey } from "@/lib/forms/registry";
+import { getFormDefinition } from "@/lib/forms/store";
+import { flattenQuestions } from "@/lib/forms/types";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "";
-import {
-  validateMemberAnswers,
-  validateAnswers,
-  type MemberAnswers,
-} from "@/lib/recruitment/member-form";
-import { STAFF_FORMS_BY_ID } from "@/lib/recruitment/staff-forms";
-import { validatePartnershipAnswers } from "@/lib/partnership/partnership-form";
 
 const recruitmentSchema = z.object({
   pseudo: z.string().trim().min(2, "Pseudo trop court.").max(120),
@@ -31,6 +28,62 @@ const guestbookSchema = z.object({
 });
 
 export type ActionState = { ok: boolean; error?: string };
+
+const UNREADABLE = "Données du formulaire illisibles.";
+const MAX_PAYLOAD_CHARS = 200_000;
+
+type Prepared = { ok: true; answers: Answers } | { ok: false; error: string };
+
+/**
+ * Lit et contrôle l'envoi d'un formulaire dynamique.
+ *
+ * Le formulaire de référence est celui du moment (modifié depuis l'admin, ou
+ * version d'origine), jamais ce que le navigateur prétend : réponses hors
+ * options, questions inventées et textes démesurés sont refusés ou écartés.
+ * Les images jointes (questions de type fichier) sont enregistrées ici et leur
+ * adresse remplace la réponse.
+ */
+async function prepareSubmission(key: FormKey, formData: FormData): Promise<Prepared> {
+  const definition = await getFormDefinition(key);
+
+  const raw = formData.get("payload");
+  if (typeof raw !== "string" || raw.length > MAX_PAYLOAD_CHARS) {
+    return { ok: false, error: UNREADABLE };
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: UNREADABLE };
+  }
+
+  const files = new Map<string, File>();
+  for (const q of flattenQuestions(definition.sections)) {
+    if (q.type !== "file") continue;
+    const file = formData.get(q.id);
+    if (file instanceof File && file.size > 0) files.set(q.id, file);
+  }
+
+  const result = sanitizeAnswers(definition, payload, new Set(files.keys()));
+  if (!result.ok) return { ok: false, error: result.error };
+
+  for (const [id, file] of files) {
+    if (!file.type.startsWith("image/")) {
+      return { ok: false, error: "Le fichier joint doit être une image." };
+    }
+    try {
+      const saved = await saveUpload(file, FORM_REGISTRY[key].uploadCategory);
+      result.answers[id] = saved.url;
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : "Erreur lors de l'envoi du fichier.",
+      };
+    }
+  }
+
+  return { ok: true, answers: result.answers };
+}
 
 export async function submitRecruitment(
   _prev: ActionState,
@@ -62,31 +115,19 @@ export async function submitMemberRecruitment(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  let answers: MemberAnswers;
-  try {
-    const raw = formData.get("payload");
-    answers = JSON.parse(typeof raw === "string" ? raw : "{}");
-  } catch {
-    return { ok: false, error: "Données du formulaire illisibles." };
-  }
+  const prepared = await prepareSubmission("member", formData);
+  if (!prepared.ok) return { ok: false, error: prepared.error };
+  const { answers } = prepared;
 
-  const validationError = validateMemberAnswers(answers);
-  if (validationError) {
-    return { ok: false, error: validationError };
-  }
-
-  const str = (v: unknown) =>
-    typeof v === "string" ? v.trim() : Array.isArray(v) ? v.join(", ") : "";
-
-  const pseudo = str(answers.sso_pseudo).slice(0, 191) || "Candidate";
+  const pseudo = answerToText(answers.sso_pseudo).slice(0, 191) || "Candidate";
 
   try {
     await db.insert(recruitmentApplications).values({
       pseudo,
-      discord: str(answers.discord_pseudo).slice(0, 191) || null,
-      age: str(answers.age).slice(0, 32) || null,
+      discord: answerToText(answers.discord_pseudo).slice(0, 191) || null,
+      age: answerToText(answers.age).slice(0, 32) || null,
       type: "member",
-      message: str(answers.motivation) || null,
+      message: answerToText(answers.motivation) || null,
       answers: JSON.stringify(answers),
     });
     void notifyDiscord(process.env.DISCORD_WEBHOOK_RECRUTEMENT, {
@@ -95,7 +136,7 @@ export async function submitMemberRecruitment(
       url: `${SITE_URL}/admin/recrutement`,
       fields: [
         { name: "Pseudo SSO", value: pseudo, inline: true },
-        { name: "Discord", value: str(answers.discord_pseudo) || "—", inline: true },
+        { name: "Discord", value: answerToText(answers.discord_pseudo) || "—", inline: true },
         { name: "Type", value: "Membre", inline: true },
       ],
       footer: { text: "Queen Pearls — Candidatures" },
@@ -111,39 +152,24 @@ export async function submitStaffRecruitment(
   formData: FormData,
 ): Promise<ActionState> {
   const formId = formData.get("formId");
-  const form =
-    typeof formId === "string" ? STAFF_FORMS_BY_ID[formId] : undefined;
-  if (!form) {
+  if (!isFormKey(formId) || !formId.startsWith("staff_")) {
     return { ok: false, error: "Formulaire inconnu." };
   }
 
-  let answers: MemberAnswers;
-  try {
-    const raw = formData.get("payload");
-    answers = JSON.parse(typeof raw === "string" ? raw : "{}");
-  } catch {
-    return { ok: false, error: "Données du formulaire illisibles." };
-  }
+  const prepared = await prepareSubmission(formId, formData);
+  if (!prepared.ok) return { ok: false, error: prepared.error };
+  const { answers } = prepared;
 
-  const questions = form.sections.flatMap((s) => s.questions);
-  const validationError = validateAnswers(questions, answers);
-  if (validationError) {
-    return { ok: false, error: validationError };
-  }
-
-  const str = (v: unknown) =>
-    typeof v === "string" ? v.trim() : Array.isArray(v) ? v.join(", ") : "";
-
-  const pseudo = str(answers.pseudo_sso).slice(0, 191) || "Candidate";
+  const pseudo = answerToText(answers.pseudo_sso).slice(0, 191) || "Candidate";
 
   try {
     await db.insert(recruitmentApplications).values({
       pseudo,
-      discord: str(answers.discord).slice(0, 191) || null,
-      age: str(answers.age).slice(0, 32) || null,
+      discord: answerToText(answers.discord).slice(0, 191) || null,
+      age: answerToText(answers.age).slice(0, 32) || null,
       type: "staff",
-      message: str(answers.pourquoi_instructrice) || null,
-      answers: JSON.stringify({ __formId: form.id, ...answers }),
+      message: answerToText(answers.pourquoi_instructrice) || null,
+      answers: JSON.stringify({ __formId: formId, ...answers }),
     });
     void notifyDiscord(process.env.DISCORD_WEBHOOK_RECRUTEMENT, {
       title: "⭐ Nouvelle candidature · Staff",
@@ -151,9 +177,9 @@ export async function submitStaffRecruitment(
       url: `${SITE_URL}/admin/recrutement`,
       fields: [
         { name: "Pseudo SSO", value: pseudo, inline: true },
-        { name: "Discord", value: str(answers.discord) || "—", inline: true },
+        { name: "Discord", value: answerToText(answers.discord) || "—", inline: true },
         { name: "Type", value: "Staff", inline: true },
-        { name: "Formulaire", value: form.id, inline: true },
+        { name: "Formulaire", value: formId, inline: true },
       ],
       footer: { text: "Queen Pearls — Candidatures" },
     });
@@ -170,49 +196,22 @@ export async function submitPartnership(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  let answers: MemberAnswers;
-  try {
-    const raw = formData.get("payload");
-    answers = JSON.parse(typeof raw === "string" ? raw : "{}");
-  } catch {
-    return { ok: false, error: "Données du formulaire illisibles." };
-  }
+  const prepared = await prepareSubmission("partnership", formData);
+  if (!prepared.ok) return { ok: false, error: prepared.error };
+  const { answers } = prepared;
 
-  const validationError = validatePartnershipAnswers(answers);
-  if (validationError) {
-    return { ok: false, error: validationError };
-  }
-
-  const str = (v: unknown) =>
-    typeof v === "string" ? v.trim() : Array.isArray(v) ? v.join(", ") : "";
-
-  const clubName = str(answers.club_nom).slice(0, 191) || "Club";
-
-  // Gestion de l'upload du logo
-  let logoUrl: string | null = null;
-  const logoFile = formData.get("club_logo");
-  if (logoFile instanceof File && logoFile.size > 0) {
-    try {
-      const saved = await saveUpload(logoFile, "partners");
-      logoUrl = saved.url;
-    } catch (e) {
-      return {
-        ok: false,
-        error: e instanceof Error ? e.message : "Erreur lors de l'upload du logo.",
-      };
-    }
-  } else {
-    return { ok: false, error: "Le logo de votre club est obligatoire." };
-  }
+  const clubName = answerToText(answers.club_nom).slice(0, 191) || "Club";
+  const logo = answerToText(answers.club_logo);
+  const logoUrl = logo.startsWith("/uploads/") ? logo : null;
 
   try {
     await db.insert(partnershipApplications).values({
       clubName,
-      server: str(answers.serveur).slice(0, 191) || null,
-      contactName: str(answers.responsable).slice(0, 191) || null,
-      contact: str(answers.moyen_contact).slice(0, 255) || null,
-      links: str(answers.lien_reseaux).slice(0, 512) || null,
-      message: str(answers.pourquoi) || null,
+      server: answerToText(answers.serveur).slice(0, 191) || null,
+      contactName: answerToText(answers.responsable).slice(0, 191) || null,
+      contact: answerToText(answers.moyen_contact).slice(0, 255) || null,
+      links: answerToText(answers.lien_reseaux).slice(0, 512) || null,
+      message: answerToText(answers.pourquoi) || null,
       answers: JSON.stringify(answers),
       logoUrl,
     });
@@ -224,8 +223,8 @@ export async function submitPartnership(
         url: `${SITE_URL}/admin/partenaires`,
         fields: [
           { name: "Club", value: clubName, inline: true },
-          { name: "Serveur", value: str(answers.serveur) || "—", inline: true },
-          { name: "Contact", value: str(answers.responsable) || "—", inline: true },
+          { name: "Serveur", value: answerToText(answers.serveur) || "—", inline: true },
+          { name: "Contact", value: answerToText(answers.responsable) || "—", inline: true },
         ],
         footer: { text: "Queen Pearls — Partenariats" },
       },

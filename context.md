@@ -146,6 +146,9 @@ Toutes les tables sont définies dans `lib/db/schema.ts` (Drizzle).
 - **`guestbook_entries`** (`id`, `author`, `message`, `created_at`, `is_published`)
   → Soumis par les visiteurs, **modération obligatoire** avant affichage.
 - **`recruitment_applications`** (`id`, `pseudo`, `discord`, `message`, `created_at`, `status` ENUM(`new`,`read`,`accepted`,`rejected`))
+- **`form_definitions`** (`form_key` PK, `definition` LONGTEXT JSON, `updated_at`)
+  → Surcharge d'un formulaire dynamique modifié depuis `/admin/formulaires`. Pas de ligne = version
+  d'origine du code (`lib/forms/registry.ts`). Créée par `npm run db:setup-forms`.
 
 ### Médias
 - **`media`** (`id`, `filename`, `path`, `mime`, `size`, `uploaded_at`)

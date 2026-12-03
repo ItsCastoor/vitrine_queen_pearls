@@ -30,6 +30,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 | Pousser le schéma (dev rapide)   | `npm run db:push`     |
 | Appliquer migrations             | `npm run db:migrate`  |
 | Seed du compte admin initial     | `npm run db:seed`     |
+| Créer la table des formulaires   | `npm run db:setup-forms` |
 
 Avant `db:*` ou `dev` : **ouvrir le tunnel SSH** (voir README).
 

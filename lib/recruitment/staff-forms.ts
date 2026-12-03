@@ -1,4 +1,4 @@
-import type { FormSection } from "./member-form";
+import type { FormSection } from "@/lib/forms/types";
 import { slugify } from "@/lib/slug";
 
 export interface StaffForm {

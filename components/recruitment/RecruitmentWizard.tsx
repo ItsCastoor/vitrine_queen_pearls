@@ -2,31 +2,17 @@
 
 import { useActionState, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
-import type { FormSection, Question } from "@/lib/recruitment/member-form";
+import { isQuestionRequired, type FormSection, type Question } from "@/lib/forms/types";
+import { checkQuestion, type Answers } from "@/lib/forms/answers";
 import type { ActionState } from "@/app/actions/public";
 
 const initial: ActionState = { ok: false };
 
-type Answers = Record<string, string | string[]>;
+/** Action sans effet : l'aperçu de l'admin n'envoie rien. */
+const noopAction = async (): Promise<ActionState> => ({ ok: false });
 
 const inputClass =
   "w-full rounded-lg border border-or/30 bg-white/70 px-4 py-3 outline-none transition focus:border-or";
-
-function isQuestionRequired(question: Question, allAnswers: Answers): boolean {
-  let isRequired = question.required ?? false;
-  if (!isRequired && question.requiredIf) {
-    const condValue = allAnswers[question.requiredIf.field];
-    const expectedValue = question.requiredIf.value;
-    if (Array.isArray(expectedValue)) {
-      isRequired = Array.isArray(condValue)
-        ? expectedValue.some((v) => condValue.includes(v))
-        : expectedValue.includes(String(condValue));
-    } else {
-      isRequired = condValue === expectedValue;
-    }
-  }
-  return isRequired;
-}
 
 function QuestionField({
   question,
@@ -71,6 +57,41 @@ function QuestionField({
           value={(value as string) ?? ""}
           onChange={(e) => onChange(e.target.value)}
         />
+      )}
+
+      {question.type === "number" && (
+        <input
+          type="number"
+          step="any"
+          inputMode="decimal"
+          className={`${inputClass} sm:w-48`}
+          value={(value as string) ?? ""}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+
+      {question.type === "date" && (
+        <input
+          type="date"
+          className={`${inputClass} sm:w-60`}
+          value={(value as string) ?? ""}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+
+      {question.type === "select" && (
+        <select
+          className={inputClass}
+          value={(value as string) ?? ""}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">Choisir…</option>
+          {question.options?.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </select>
       )}
 
       {question.type === "radio" && (
@@ -166,20 +187,24 @@ export function RecruitmentWizard({
   formId,
   successTitle = "Candidature envoyée 🤍",
   successMessage = "Merci pour ta candidature aux Queen Pearls. Le staff l'étudiera avec soin et reviendra vers toi sur Discord.",
+  previewMode = false,
 }: {
   sections: FormSection[];
   formTitle: string;
-  action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
+  action?: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   formId?: string;
   successTitle?: string;
   successMessage?: string;
+  /** Aperçu de l'admin : le parcours est complet, mais rien n'est envoyé. */
+  previewMode?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, initial);
+  const [state, formAction, pending] = useActionState(action ?? noopAction, initial);
   const [, startTransition] = useTransition();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Answers>({});
   const [files, setFiles] = useState<Record<string, File>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [previewDone, setPreviewDone] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   const total = sections.length;
@@ -212,28 +237,12 @@ export function RecruitmentWizard({
     });
   }
 
+  /** Même contrôle que le serveur (lib/forms/answers.ts) : l'étape ne passe pas si une réponse serait refusée. */
   function validateSection(): boolean {
     const next: Record<string, string> = {};
     for (const q of section.questions) {
-      if (!isQuestionRequired(q, answers)) continue;
-
-      if (q.type === "file") {
-        if (!files[q.id]) {
-          next[q.id] = "Ce fichier est obligatoire.";
-        }
-      } else if (q.type === "checkbox") {
-        const arr = Array.isArray(answers[q.id]) ? (answers[q.id] as string[]) : [];
-        if (q.requireAll && arr.length < (q.options?.length ?? 0)) {
-          next[q.id] = "Merci de cocher toutes les cases.";
-        } else if (!q.requireAll && arr.length === 0) {
-          next[q.id] = "Merci de sélectionner au moins une option.";
-        }
-      } else {
-        const v = answers[q.id];
-        if (typeof v !== "string" || v.trim().length === 0) {
-          next[q.id] = "Cette réponse est obligatoire.";
-        }
-      }
+      const { error } = checkQuestion(q, answers[q.id], answers, !!files[q.id]);
+      if (error) next[q.id] = error;
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -261,6 +270,8 @@ export function RecruitmentWizard({
     );
   }
 
+  if (!section) return null;
+
   return (
     <form
       ref={formRef}
@@ -268,6 +279,10 @@ export function RecruitmentWizard({
       onSubmit={(e) => {
         e.preventDefault();
         if (!validateSection()) return;
+        if (previewMode) {
+          setPreviewDone(true);
+          return;
+        }
         // Build FormData manually to include file uploads
         const fd = new FormData();
         fd.append("payload", payload);
@@ -296,6 +311,9 @@ export function RecruitmentWizard({
           />
         </div>
         <h3 className="qp-title mt-5 text-2xl text-ink">{section.title}</h3>
+        {section.description && (
+          <p className="mt-2 whitespace-pre-line text-sm text-greypearl">{section.description}</p>
+        )}
       </div>
 
       <p className="mb-5 text-xs text-greypearl">
@@ -320,6 +338,12 @@ export function RecruitmentWizard({
         <p className="mt-6 text-sm text-rose-pearl">{state.error}</p>
       )}
 
+      {previewDone && (
+        <p className="mt-6 rounded-lg border border-or/30 bg-or/10 px-4 py-3 text-sm text-or-deep">
+          Aperçu : le formulaire est complet et rien n&apos;a été envoyé.
+        </p>
+      )}
+
       <div className="mt-8 flex items-center justify-between gap-4 border-t border-or/10 pt-6">
         <button
           type="button"
@@ -332,14 +356,16 @@ export function RecruitmentWizard({
 
         {isLast ? (
           <button
+            key="envoyer"
             type="submit"
             disabled={pending}
             className="qp-btn qp-btn--solid"
           >
-            {pending ? "Envoi…" : "Envoyer ma candidature"}
+            {previewMode ? "Terminer l'aperçu" : pending ? "Envoi…" : "Envoyer ma candidature"}
           </button>
         ) : (
           <button
+            key="suivant"
             type="button"
             onClick={goNext}
             className="qp-btn qp-btn--solid"

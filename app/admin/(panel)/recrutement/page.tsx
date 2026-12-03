@@ -6,9 +6,11 @@ import {
 } from "@/lib/db/schema";
 import { getAllSettings } from "@/lib/settings";
 import { formatDate } from "@/lib/format";
-import { MEMBER_FORM } from "@/lib/recruitment/member-form";
-import { STAFF_FORMS_BY_ID } from "@/lib/recruitment/staff-forms";
-import type { FormSection } from "@/lib/recruitment/member-form";
+import Link from "next/link";
+import { loadAllForms, type LoadedForm } from "@/lib/forms/store";
+import { FORM_REGISTRY, isFormKey, type FormKey } from "@/lib/forms/registry";
+import { buildAnswerView } from "@/lib/forms/view";
+import { AnswersView } from "@/components/admin/AnswersView";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { setApplicationStatus, deleteApplication, toggleRecruitmentStatus } from "./actions";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -50,22 +52,20 @@ function parseAnswers(raw: string | null): Record<string, string | string[]> {
   }
 }
 
-/** Détermine le libellé et la structure de questions selon le type de candidature. */
-function resolveForm(app: RecruitmentApplication): {
-  label: string;
-  sections: FormSection[];
-} {
+/** Le formulaire auquel la candidature a répondu, et son libellé. */
+function resolveForm(
+  app: RecruitmentApplication,
+  forms: Record<FormKey, LoadedForm>,
+): { label: string; key: FormKey } {
   if (app.type === "staff") {
     const answers = parseAnswers(app.answers);
-    const formId =
-      typeof answers.__formId === "string" ? answers.__formId : undefined;
-    const form = formId ? STAFF_FORMS_BY_ID[formId] : undefined;
-    if (form) {
-      return { label: `Instructrice · ${form.discipline}`, sections: form.sections };
+    const formId = answers.__formId;
+    if (isFormKey(formId) && formId in forms) {
+      return { label: FORM_REGISTRY[formId].label, key: formId };
     }
-    return { label: "Instructrice", sections: [] };
+    return { label: "Instructrice", key: "staff_dressage" };
   }
-  return { label: "Membre", sections: MEMBER_FORM };
+  return { label: "Membre", key: "member" };
 }
 
 function StatusButton({
@@ -97,10 +97,23 @@ function StatusButton({
   );
 }
 
-function ApplicationCard({ app }: { app: RecruitmentApplication }) {
+function ApplicationCard({
+  app,
+  forms,
+}: {
+  app: RecruitmentApplication;
+  forms: Record<FormKey, LoadedForm>;
+}) {
   const meta = STATUS_META[app.status];
   const answers = parseAnswers(app.answers);
-  const { label: typeLabel, sections } = resolveForm(app);
+  const { label: typeLabel, key: formKey } = resolveForm(app, forms);
+  // Une candidature « Instructrice » dont on ne connaît plus la discipline n'a pas de formulaire à lui opposer.
+  const knownForm = app.type !== "staff" || isFormKey(answers.__formId);
+  const groups = buildAnswerView(
+    knownForm ? forms[formKey].definition : { sections: [] },
+    FORM_REGISTRY[formKey].defaults,
+    answers,
+  );
 
   return (
     <article className="qp-card flex flex-col gap-3 p-5">
@@ -131,33 +144,7 @@ function ApplicationCard({ app }: { app: RecruitmentApplication }) {
         <summary className="cursor-pointer text-sm font-medium text-or-deep">
           Voir les réponses ▾
         </summary>
-        <div className="mt-4 space-y-6">
-          {sections.map((section) => (
-            <section key={section.id}>
-              <h4 className="qp-overline mb-2">{section.title}</h4>
-              <dl className="space-y-3">
-                {section.questions.map((q) => {
-                  const value = answers[q.id];
-                  const display = Array.isArray(value)
-                    ? value.join(", ")
-                    : (value ?? "");
-                  return (
-                    <div key={q.id}>
-                      <dt className="text-sm font-medium text-ink/70">
-                        {q.label}
-                      </dt>
-                      <dd className="mt-0.5 whitespace-pre-line font-serif text-ink/90">
-                        {display || (
-                          <span className="italic text-greypearl">—</span>
-                        )}
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
-            </section>
-          ))}
-        </div>
+        <AnswersView groups={groups} />
       </details>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-or/10 pt-3">
@@ -205,6 +192,7 @@ export default async function RecruitmentAdminPage() {
   await requirePermission("recrutement");
   const apps = await getApplications();
   const settings = await getAllSettings();
+  const forms = await loadAllForms();
 
   const memberOpen = settings["recruitment.open_members"] === "true" || settings["recruitment.open_members"] === "1";
   const dressageOpen = settings["recruitment.open_staff_dressage"] === "true" || settings["recruitment.open_staff_dressage"] === "1";
@@ -232,7 +220,15 @@ export default async function RecruitmentAdminPage() {
       {/* Contrôles d'ouverture/fermeture */}
       <div className="mt-8 space-y-6">
         <div>
-          <h3 className="qp-title text-lg text-ink mb-3">Candidatures membres</h3>
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="qp-title text-lg text-ink">Candidatures membres</h3>
+            <Link
+              href="/admin/formulaires/member"
+              className="text-xs text-or-deep underline"
+            >
+              ✎ Modifier le formulaire{forms.member.source === "database" ? " (personnalisé)" : ""}
+            </Link>
+          </div>
           <form action={toggleRecruitmentStatus.bind(null, "recruitment.open_members")} className="qp-card flex items-center justify-between gap-4 p-4">
             <div>
               <p className="font-medium text-ink">Recrutement</p>
@@ -262,14 +258,20 @@ export default async function RecruitmentAdminPage() {
           <h3 className="qp-title text-lg text-ink mb-3">Candidatures staff (par discipline)</h3>
           <div className="grid gap-3 sm:grid-cols-3">
             {[
-              { key: "recruitment.open_staff_dressage", label: "Dressage", isOpen: dressageOpen },
-              { key: "recruitment.open_staff_saut", label: "Saut", isOpen: sautOpen },
-              { key: "recruitment.open_staff_western", label: "Western", isOpen: westernOpen },
+              { key: "recruitment.open_staff_dressage", form: "staff_dressage", label: "Dressage", isOpen: dressageOpen },
+              { key: "recruitment.open_staff_saut", form: "staff_saut", label: "Saut", isOpen: sautOpen },
+              { key: "recruitment.open_staff_western", form: "staff_western", label: "Western", isOpen: westernOpen },
             ].map((item) => (
               <form key={item.key} action={toggleRecruitmentStatus.bind(null, item.key)} className="qp-card flex items-center justify-between gap-3 p-4">
                 <div>
                   <p className="font-medium text-ink text-sm">{item.label}</p>
                   <p className="text-xs text-greypearl">{item.isOpen ? "Ouvert" : "Fermé"}</p>
+                  <Link
+                    href={`/admin/formulaires/${item.form}`}
+                    className="mt-1 inline-block text-xs text-or-deep underline"
+                  >
+                    ✎ Formulaire{forms[item.form as FormKey].source === "database" ? " (personnalisé)" : ""}
+                  </Link>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className={`inline-flex items-center justify-center rounded-full w-9 h-9 ${item.isOpen ? "bg-emerald-100" : "bg-rose/20"}`}>
@@ -317,7 +319,7 @@ export default async function RecruitmentAdminPage() {
                 ) : (
                   <div className="grid gap-4">
                     {list.map((app) => (
-                      <ApplicationCard key={app.id} app={app} />
+                      <ApplicationCard key={app.id} app={app} forms={forms} />
                     ))}
                   </div>
                 )}

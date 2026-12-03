@@ -9,7 +9,11 @@ import {
   type Partner,
 } from "@/lib/db/schema";
 import { formatDate } from "@/lib/format";
-import { PARTNERSHIP_FORM } from "@/lib/partnership/partnership-form";
+import { loadForm } from "@/lib/forms/store";
+import { FORM_REGISTRY } from "@/lib/forms/registry";
+import { buildAnswerView } from "@/lib/forms/view";
+import type { FormDefinition } from "@/lib/forms/types";
+import { AnswersView } from "@/components/admin/AnswersView";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { requirePermission } from "@/lib/auth/permissions";
 import { deleteResource } from "@/app/admin/actions";
@@ -89,9 +93,16 @@ function StatusButton({
   );
 }
 
-function ApplicationCard({ app }: { app: PartnershipApplication }) {
+function ApplicationCard({
+  app,
+  form,
+}: {
+  app: PartnershipApplication;
+  form: FormDefinition;
+}) {
   const meta = STATUS_META[app.status];
   const answers = parseAnswers(app.answers);
+  const groups = buildAnswerView(form, FORM_REGISTRY.partnership.defaults, answers);
 
   return (
     <article className="qp-card flex flex-col gap-3 p-5">
@@ -122,30 +133,7 @@ function ApplicationCard({ app }: { app: PartnershipApplication }) {
         <summary className="cursor-pointer text-sm font-medium text-or-deep">
           Voir les réponses ▾
         </summary>
-        <div className="mt-4 space-y-6">
-          {PARTNERSHIP_FORM.map((section) => (
-            <section key={section.id}>
-              <h4 className="qp-overline mb-2">{section.title}</h4>
-              <dl className="space-y-3">
-                {section.questions.map((q) => {
-                  if (q.type === "file") return null;
-                  const value = answers[q.id];
-                  const display = Array.isArray(value)
-                    ? value.join(", ")
-                    : (value ?? "");
-                  return (
-                    <div key={q.id}>
-                      <dt className="text-sm font-medium text-ink/70">{q.label}</dt>
-                      <dd className="mt-0.5 whitespace-pre-line font-serif text-ink/90">
-                        {display || <span className="italic text-greypearl">—</span>}
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
-            </section>
-          ))}
-        </div>
+        <AnswersView groups={groups} hideFileUrl={app.logoUrl} />
       </details>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-or/10 pt-3">
@@ -178,6 +166,7 @@ export default async function PartnershipAdminPage() {
   await requirePermission("partenaires");
   const apps = await getApplications();
   const published = await getPublishedPartners();
+  const { definition: form, source: formSource } = await loadForm("partnership");
 
   const groups: { key: Status; title: string; subtitle: string }[] = [
     { key: "new", title: "Nouvelles demandes", subtitle: "À étudier" },
@@ -196,6 +185,12 @@ export default async function PartnershipAdminPage() {
           automatiquement le club sur la page Partenaires — vous pourrez ensuite
           ajouter son logo et peaufiner sa fiche.
         </p>
+        <Link
+          href="/admin/formulaires/partnership"
+          className="mt-3 inline-block text-sm text-or-deep underline"
+        >
+          ✎ Modifier le formulaire de demande{formSource === "database" ? " (personnalisé)" : ""}
+        </Link>
       </div>
 
       {/* Candidatures */}
@@ -222,7 +217,7 @@ export default async function PartnershipAdminPage() {
                 ) : (
                   <div className="grid gap-4">
                     {list.map((app) => (
-                      <ApplicationCard key={app.id} app={app} />
+                      <ApplicationCard key={app.id} app={app} form={form} />
                     ))}
                   </div>
                 )}
