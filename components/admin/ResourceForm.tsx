@@ -16,8 +16,14 @@ function toDateTimeLocal(value: unknown): string {
   )}:${pad(d.getMinutes())}`;
 }
 
+/**
+ * Un jour (`date`) arrive de la base en CHAÎNE « YYYY-MM-DD » (`mode: "string"`) :
+ * il s'affiche tel quel. Le relire en `Date` puis en heure locale le décalait d'un
+ * jour dans un fuseau à l'ouest de Greenwich.
+ */
 function toDateLocal(value: unknown): string {
   if (!value) return "";
+  if (typeof value === "string" && /^d{4}-d{2}-d{2}/.test(value)) return value.slice(0, 10);
   const d = new Date(value as string);
   if (Number.isNaN(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -214,6 +220,15 @@ export function ResourceForm({
                 name={f.name}
                 type="date"
                 defaultValue={toDateLocal(v)}
+                className={inputClass}
+              />
+            )}
+
+            {f.type === "time" && (
+              <input
+                name={f.name}
+                type="time"
+                defaultValue={(v as string) ?? ""}
                 className={inputClass}
               />
             )}

@@ -1,37 +1,28 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { getSession } from "./session";
+import { sessionAdmin } from "./session";
+import { ALL_MODULES, type ModuleKey } from "./modules";
 
 /**
- * Tous les modules accessibles dans l'admin.
- * Chaque clé doit correspondre à une entrée dans role_permissions.module_key.
+ * Garde d'accès aux modules de l'admin.
+ *
+ * La liste des modules vit dans `modules.ts`, sans `server-only`, pour rester
+ * lisible par les scripts. On la ré-exporte ici : les pages admin l'importent
+ * historiquement depuis ce fichier, et rien ne justifie de les modifier toutes.
  */
-export const ALL_MODULES = [
-  { key: "posts",              label: "Journal" },
-  { key: "evenements",         label: "Événements" },
-  { key: "staff",              label: "Équipe" },
-  { key: "galerie-categories", label: "Galerie · Catégories" },
-  { key: "galerie-items",      label: "Galerie · Médias" },
-  { key: "tenues",             label: "Tenues" },
-  { key: "partenaires",        label: "Partenaires" },
-  { key: "faq",                label: "FAQ" },
-  { key: "hall-of-fame",       label: "Hall of Fame" },
-  { key: "livre-or",           label: "Livre d'Or" },
-  { key: "recrutement",        label: "Candidatures" },
-  { key: "parametres",         label: "Paramètres" },
-  { key: "membres",            label: "Membres admin" },
-  { key: "roles",              label: "Rôles & permissions" },
-] as const;
-
-export type ModuleKey = (typeof ALL_MODULES)[number]["key"];
+export { ALL_MODULES };
+export type { ModuleKey };
 
 /**
  * Retourne true si la session courante a accès au module donné.
- * On lit les permissions stockées dans la session (tableau de clés).
+ *
+ * Les permissions sont figées dans le cookie au moment de la connexion : une
+ * permission accordée en base n'est vue qu'à la connexion suivante.
  */
 export async function hasPermission(moduleKey: ModuleKey): Promise<boolean> {
-  const session = await getSession();
-  if (!session.adminId) return false;
+  // Le compte est revérifié en base (`sessionAdmin`) : supprimé ou désactivé, plus aucun module.
+  const session = await sessionAdmin();
+  if (!session) return false;
   return session.permissions?.includes(moduleKey) ?? false;
 }
 

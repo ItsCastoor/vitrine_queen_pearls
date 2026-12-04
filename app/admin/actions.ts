@@ -2,13 +2,21 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { sql, eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { admins, siteSettings } from "@/lib/db/schema";
+import { admins, siteSettings, staff } from "@/lib/db/schema";
 import { getResource, type FieldDef } from "@/lib/admin/registry";
 import { requireAdmin } from "@/lib/auth/session";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { slugify } from "@/lib/slug";
+import { ficheDe, supprimerFiche } from "@/lib/schedule/reports";
+import { estIdDiscord } from "@/lib/discord/ids";
+import { aujourdHuiIci, estDateISO } from "@/lib/dates";
+import { appliquerSuiviDeLaFiche } from "@/lib/admin/suivi-fiche";
+import { avecReprise } from "@/lib/membre/reprise";
+import { requirePermission, type ModuleKey } from "@/lib/auth/permissions";
+import { recalerPresencesEvenement } from "@/lib/presences/queries";
+import { jourDeLEvenement } from "@/lib/schedule/core";
 
 function coerceField(field: FieldDef, formData: FormData): unknown {
   const raw = formData.get(field.name);
@@ -21,7 +29,15 @@ function coerceField(field: FieldDef, formData: FormData): unknown {
       const n = Number(raw);
       return Number.isNaN(n) ? 0 : n;
     }
-    case "date":
+    // Un jour reste une CHAÎNE « YYYY-MM-DD » : les colonnes `date` sont en
+    // `mode: "string"` (AGENTS.md). Converti en `Date`, il passait par le fuseau du
+    // serveur et pouvait glisser d'un jour. Une valeur qui n'est pas un jour réel
+    // est REFUSÉE, pas effacée en silence : un formulaire se rejoue à la main.
+    case "date": {
+      if (raw == null || raw === "") return null;
+      if (!estDateISO(raw)) throw new Error(`Date illisible pour « ${field.label} ».`);
+      return raw;
+    }
     case "datetime": {
       if (!raw) return null;
       const d = new Date(String(raw));
@@ -54,8 +70,25 @@ export async function saveResource(
   await requireAdmin();
   const resource = getResource(resourceKey);
   if (!resource) throw new Error("Ressource inconnue.");
+  // La page du formulaire est gardée par le module ; l'action doit l'être aussi :
+  // une Server Action se joint par un POST direct, ses arguments liés compris.
+  await requirePermission(resourceKey as ModuleKey);
 
   const values = buildValues(resource.fields, formData);
+
+  if (resourceKey === "staff") {
+    let etaitActive: boolean | null = null;
+    if (idRaw !== null) {
+      const [enBase] = await db
+        .select({ active: staff.isActive })
+        .from(staff)
+        .where(eq(staff.id, Number(idRaw)))
+        .limit(1);
+      // Introuvable (supprimée entre-temps) : la mise à jour ne touchera rien, rien à déduire.
+      etaitActive = enBase ? enBase.active : true;
+    }
+    appliquerSuiviDeLaFiche(values, etaitActive, aujourdHuiIci());
+  }
 
   // Champs obligatoires (hors cases à cocher) : refus clair plutôt qu'une erreur de la base.
   for (const field of resource.fields) {
@@ -63,6 +96,28 @@ export async function saveResource(
     const v = values[field.name];
     if (v == null || v === "") {
       throw new Error(`Champ obligatoire manquant : ${field.label}.`);
+    }
+  }
+
+  // Un compte Discord ne désigne qu'une fiche (index unique en base). Vérifié ici
+  // pour dire LAQUELLE le porte déjà : sans cela l'insertion échouait sur une erreur
+  // de contrainte, que personne ne peut relier à un pseudo.
+  if ("discordUserId" in values) {
+    const compte = values.discordUserId;
+    if (compte != null && compte !== "") {
+      if (!estIdDiscord(String(compte))) {
+        throw new Error("Compte Discord refusé : un identifiant Discord est fait de 17 à 20 chiffres.");
+      }
+      const [prise] = await db
+        .select({ id: staff.id, nom: staff.name })
+        .from(staff)
+        .where(and(eq(staff.discordUserId, String(compte)), idRaw ? ne(staff.id, Number(idRaw)) : undefined))
+        .limit(1);
+      if (prise) {
+        throw new Error(
+          `Ce compte Discord est déjà lié à la fiche « ${prise.nom} ». Retirez-le d'abord de cette fiche.`,
+        );
+      }
     }
   }
 
@@ -116,6 +171,11 @@ export async function saveResource(
   if (idRaw) {
     const id = Number(idRaw);
     await db.update(table).set(values).where(sql`id = ${id}`);
+    // Un événement déplacé emporte ses présences dans sa nouvelle semaine : elles se
+    // lisent par jour, et seraient restées dans l'ancienne (« hors programme »).
+    if (resourceKey === "evenements" && values.startsAt instanceof Date) {
+      await recalerPresencesEvenement(id, jourDeLEvenement(values.startsAt));
+    }
   } else {
     await db.insert(table).values(values);
   }
@@ -131,10 +191,22 @@ export async function deleteResource(
   await requireAdmin();
   const resource = getResource(resourceKey);
   if (!resource) throw new Error("Ressource inconnue.");
+  await requirePermission(resourceKey as ModuleKey);
 
   const id = Number(idRaw);
+  // Rejouée sur interblocage : supprimer une fiche descend en cascade dans les tables
+  // de l'espace membre, que la modération verrouille dans l'autre sens.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await db.delete(resource.table as any).where(sql`id = ${id}`);
+  await avecReprise(() => db.delete(resource.table as any).where(sql`id = ${id}`));
+
+  // Un événement peut porter des photos de séance (clé `event-<id>`). Supprimé, il ne
+  // sera plus jamais produit par `resolveWeek` : la fiche deviendrait invisible tout en
+  // restant en base, et InnoDB (avant MySQL 8.0) pourrait réattribuer l'identifiant à
+  // un futur événement. On l'emporte avec lui.
+  if (resourceKey === "evenements") {
+    const fiche = await ficheDe(`event-${id}`);
+    if (fiche) await supprimerFiche(fiche.id);
+  }
 
   revalidatePath(`/admin/${resourceKey}`);
   redirect(`/admin/${resourceKey}`);

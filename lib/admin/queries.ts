@@ -1,12 +1,16 @@
 import "server-only";
-import { sql, asc } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { getResource, type FieldDef } from "@/lib/admin/registry";
+import { triOrdonne } from "@/lib/admin/ordre";
+import { comptesConnus } from "@/lib/membre/fiches";
+import { nombrePropositionsEnAttente } from "@/lib/membre/queries";
 import {
   guestbookEntries,
   recruitmentApplications,
   partnershipApplications,
   partners,
+  staff,
 } from "@/lib/db/schema";
 
 export type NavBadges = Record<string, number>;
@@ -39,6 +43,13 @@ export async function getNavBadges(): Promise<NavBadges> {
     badges.partenaires = Number(partenariat?.c ?? 0);
   } catch {
     badges.partenaires = 0;
+  }
+  try {
+    // Sur « Équipe » : l'espace membre en est un onglet.
+    badges.staff = await nombrePropositionsEnAttente();
+  } catch {
+    // Table absente (script pas encore lancé) : pas de pastille, et pas de panne.
+    badges.staff = 0;
   }
   return badges;
 }
@@ -94,30 +105,76 @@ export async function countRows(resourceKey: string): Promise<number> {
 }
 
 /**
- * Remplit les options des champs `dynamicOptions: "partners"` depuis la base.
+ * Remplit les options des champs `dynamicOptions` depuis la base (et Discord).
  * Renvoie une nouvelle liste de champs prête à passer au formulaire.
+ *
+ * `valeurs` est la ligne en cours d'édition, quand il y en a une : la valeur
+ * DÉJÀ enregistrée est toujours ajoutée aux options. Sans elle, une liste
+ * incomplète — Discord muet, compte parti du serveur — n'aurait pas d'option
+ * correspondante, le navigateur afficherait la première, et enregistrer sans
+ * toucher à ce champ aurait délié la fiche en silence.
  */
 export async function resolveDynamicFields(
   fields: FieldDef[],
+  valeurs?: Record<string, unknown>,
 ): Promise<FieldDef[]> {
-  const needsPartners = fields.some((f) => f.dynamicOptions === "partners");
-  if (!needsPartners) return fields;
+  if (!fields.some((f) => f.dynamicOptions)) return fields;
 
   let partnerOptions: { value: string; label: string }[] = [];
-  try {
-    const rows = await db
-      .select({ id: partners.id, name: partners.name })
-      .from(partners)
-      .orderBy(asc(partners.sortOrder));
-    partnerOptions = [
-      { value: "", label: "— Choisir un partenaire —" },
-      ...rows.map((r) => ({ value: String(r.id), label: r.name })),
-    ];
-  } catch {
+  if (fields.some((f) => f.dynamicOptions === "partners")) {
     partnerOptions = [{ value: "", label: "— Choisir un partenaire —" }];
+    try {
+      const rows = await db
+        .select({ id: partners.id, name: partners.name })
+        .from(partners)
+        .orderBy(...triOrdonne(partners));
+      partnerOptions.push(...rows.map((r) => ({ value: String(r.id), label: r.name })));
+    } catch {
+      // Liste vide : le champ reste affichable, l'option ci-dessous garde la valeur.
+    }
   }
 
-  return fields.map((f) =>
-    f.dynamicOptions === "partners" ? { ...f, options: partnerOptions } : f,
-  );
+  let comptesOptions: { value: string; label: string }[] = [];
+  let avertissementComptes: string | null = null;
+  if (fields.some((f) => f.dynamicOptions === "comptes-discord")) {
+    comptesOptions = [{ value: "", label: "— Aucun compte lié —" }];
+    try {
+      const [{ comptes, avertissement }, fichesLiees] = await Promise.all([
+        comptesConnus(),
+        db.select({ id: staff.id, nom: staff.name, compte: staff.discordUserId }).from(staff),
+      ]);
+      avertissementComptes = avertissement;
+      // Un compte n'appartient qu'à une fiche (index unique) : proposer ceux que
+      // d'autres fiches portent déjà menait droit à un refus, après la saisie.
+      const ailleurs = new Map(
+        fichesLiees
+          .filter((f) => f.compte && String(f.id) !== String(valeurs?.id ?? ""))
+          .map((f) => [f.compte!, f.nom]),
+      );
+      comptesOptions.push(
+        ...comptes
+          .filter((c) => !ailleurs.has(c.id))
+          .map((c) => ({
+            value: c.id,
+            label: `${c.pseudo}${c.username ? ` (@${c.username})` : ""}${c.surLeServeur === false ? " · parti du serveur" : ""}`,
+          })),
+      );
+    } catch {
+      avertissementComptes = "La liste des comptes Discord n'a pas pu être lue : le compte déjà lié est conservé.";
+    }
+  }
+
+  return fields.map((f) => {
+    if (!f.dynamicOptions) return f;
+    const options = f.dynamicOptions === "partners" ? [...partnerOptions] : [...comptesOptions];
+    const actuel = valeurs?.[f.name];
+    if (actuel != null && actuel !== "" && !options.some((o) => o.value === String(actuel))) {
+      options.push({ value: String(actuel), label: `${actuel} (introuvable aujourd'hui)` });
+    }
+    const help =
+      f.dynamicOptions === "comptes-discord" && avertissementComptes
+        ? `${f.help ?? ""} ${avertissementComptes}`.trim()
+        : f.help;
+    return { ...f, options, help };
+  });
 }

@@ -3,13 +3,12 @@ config({ path: ".env.local" });
 
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
+import { ALL_MODULES } from "../lib/auth/modules";
 
-// Tous les modules disponibles (doit rester synchronisé avec lib/auth/permissions.ts)
-const ALL_MODULE_KEYS = [
-  "posts", "evenements", "staff", "galerie-categories", "galerie-items",
-  "tenues", "partenaires", "faq", "hall-of-fame", "livre-or", "recrutement",
-  "parametres", "membres", "roles",
-];
+// Surtout ne pas recopier cette liste ici : une seconde copie a déjà dérivé une
+// fois, et une installation neuve naissait sans le module « emploi-du-temps »
+// pendant qu'une clé « tenues » disparue traînait en base.
+const ALL_MODULE_KEYS = ALL_MODULES.map((m) => m.key);
 
 async function main() {
   const username = process.env.ADMIN_BOOTSTRAP_USERNAME;

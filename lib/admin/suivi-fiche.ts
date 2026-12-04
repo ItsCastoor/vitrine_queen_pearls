@@ -1,0 +1,53 @@
+import { estDepart } from "@/lib/presences/suivi";
+
+/**
+ * Les dates du suivi des présences sur une fiche (`lib/presences/suivi.ts`), à
+ * l'enregistrement par `saveResource`. PUR (le jour est une donnée) : testé par
+ * `npm run test:fiches`.
+ *
+ * - Une arrivée vide vaut aujourd'hui (jour de Paris) à la création d'une fiche
+ *   ACTIVE, et quand une fiche INACTIVE en base devient active : sans elle, toutes
+ *   les semaines passées seraient jugées, et la nouvelle venue arriverait avec des
+ *   mois « sous le minimum ». La seconde règle vise le brouillon d'une candidature
+ *   acceptée, qu'on relie puis qu'on coche « Actif » en le MODIFIANT. C'est le jour
+ *   de l'ACTIVATION qui compte, jamais celui de l'acceptation ni de la création du
+ *   brouillon : posée plus tôt (l'acceptation le faisait), l'arrivée restait au
+ *   05/10 pour une fiche activée le 30/10, qui s'affichait « ✗ 2 semaines sous le
+ *   minimum » et rendait cette règle inopérante (constaté en revue). Donc ni
+ *   `setApplicationStatus` ni la création d'une fiche inactive ne posent d'arrivée.
+ *   Une fiche déjà active dont on vide l'arrivée la garde vide (inconnue : aucune
+ *   semaine n'est alors écartée).
+ * - Un départ inconnu est ramené à « aucun ». Une fiche avec un départ est forcée
+ *   INACTIVE — c'est ce qui la retire du site, de l'espace membre et des présences —
+ *   et datée d'aujourd'hui si rien n'est saisi. Sans départ, pas de date de départ :
+ *   le champ, masqué, n'est d'ailleurs pas envoyé.
+ * - Une fin d'essai antérieure à l'arrivée est refusée, en le disant.
+ *
+ * `etaitActive` : l'état de la fiche EN BASE avant l'enregistrement, `null` à la création.
+ */
+export function appliquerSuiviDeLaFiche(
+  values: Record<string, unknown>,
+  etaitActive: boolean | null,
+  aujourdHui: string,
+): void {
+  if (estDepart(values.depart)) {
+    values.isActive = false;
+    if (values.departLe == null) values.departLe = aujourdHui;
+  } else {
+    values.depart = null;
+    values.departLe = null;
+  }
+
+  // Après le départ, qui peut forcer la fiche inactive : une fiche qui part n'est pas activée,
+  // et une fiche créée inactive (brouillon, archive) n'arrive nulle part avant son activation.
+  const active = values.isActive === true;
+  const creeeActive = etaitActive === null && active;
+  const activee = etaitActive === false && active;
+  if (values.arriveeLe == null && (creeeActive || activee)) values.arriveeLe = aujourdHui;
+
+  const arrivee = values.arriveeLe;
+  const finEssai = values.essaiJusquAu;
+  if (typeof arrivee === "string" && typeof finEssai === "string" && finEssai < arrivee) {
+    throw new Error("La période d'essai finit avant l'arrivée : corrigez l'une des deux dates. Rien n'a été enregistré.");
+  }
+}

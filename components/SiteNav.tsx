@@ -9,6 +9,7 @@ const links = [
   { href: "/equipe", label: "Équipe" },
   { href: "/galerie", label: "Galerie" },
   { href: "/evenements", label: "Événements" },
+  { href: "/emploi-du-temps", label: "Emploi du temps" },
   { href: "/tenues", label: "Tenues" },
   { href: "/lore", label: "Lore" },
   { href: "/journal", label: "Journal" },
@@ -56,12 +57,16 @@ export function SiteNav() {
           </div>
         </div>
 
-        <Link
-          href="/recrutement"
-          className="hidden qp-btn qp-btn--solid !px-5 !py-2 lg:inline-flex"
-        >
-          Rejoindre
-        </Link>
+        <div className="hidden flex-col items-center gap-2 lg:flex">
+          <Link href="/recrutement" className="qp-btn qp-btn--solid !px-5 !py-2">
+            Rejoindre
+          </Link>
+          {/* Un lien fixe, sans lire la session : la lire ici rendrait chaque page
+              du site dynamique. `/espace` renvoie à la connexion s'il le faut. */}
+          <Link href="/espace" className="qp-navlink text-xs">
+            Espace membre
+          </Link>
+        </div>
       </nav>
 
       {open && (
@@ -77,6 +82,15 @@ export function SiteNav() {
               </Link>
             </li>
           ))}
+          <li>
+            <Link
+              href="/espace"
+              className="qp-navlink inline-block py-1"
+              onClick={() => setOpen(false)}
+            >
+              Espace membre
+            </Link>
+          </li>
           <li>
             <Link
               href="/recrutement"

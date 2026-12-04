@@ -7,6 +7,8 @@ import { DeleteButton } from "@/components/admin/DeleteButton";
 import { formatDate } from "@/lib/format";
 import { requirePermission } from "@/lib/auth/permissions";
 import type { ModuleKey } from "@/lib/auth/permissions";
+import { OngletsSororite } from "@/components/admin/OngletsSororite";
+import { nombrePropositionsEnAttente } from "@/lib/membre/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +17,8 @@ function renderCell(value: unknown): string {
   if (typeof value === "boolean") return value ? "Oui" : "Non";
   if (value instanceof Date) return formatDate(value);
   const s = String(value);
+  // Une colonne de jour (`mode: "string"`, ex. l'arrivée d'une fiche) arrive en ISO brut.
+  if (/^d{4}-d{2}-d{2}$/.test(s)) return formatDate(`${s}T12:00:00`);
   return s.length > 60 ? s.slice(0, 60) + "…" : s;
 }
 
@@ -31,6 +35,10 @@ export default async function ResourceListPage({
 
   const rows = await listRows(resourceKey);
 
+  // « Équipe » a des onglets : les fiches, et l'espace membre. Sans la table des
+  // propositions (script pas encore lancé), l'onglet s'affiche sans pastille.
+  const enAttente = resourceKey === "staff" ? await nombrePropositionsEnAttente().catch(() => 0) : 0;
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -44,6 +52,8 @@ export default async function ResourceListPage({
           </Link>
         )}
       </div>
+
+      {resourceKey === "staff" && <OngletsSororite actif="fiches" enAttente={enAttente} />}
 
       <div className="qp-card mt-8 overflow-x-auto">
         <table className="w-full text-left text-sm">

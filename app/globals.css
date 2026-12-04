@@ -32,6 +32,19 @@
   --color-ink: var(--qp-ink);
   --color-greypearl: var(--qp-grey);
 
+  /* Noms hérités de great_ladies (emploi du temps, présences, espace membre), ramenés à la
+     palette claire de Queen Pearls pour que ce code se porte d'un site à l'autre sans
+     réécriture. Les textes passent le contraste 4,5:1 sur le nacré. */
+  --color-night: var(--qp-nacre);
+  --color-night-deep: var(--qp-nacre-deep);
+  --color-surface: #ffffff;
+  --color-haze: var(--qp-rose);
+  --color-gold: var(--qp-or);
+  --color-gold-bright: var(--qp-or-deep);
+  --color-gold-light: #86642d;
+  --color-mist: #6b6560;
+  --color-danger: #b45309;
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-serif: var(--font-cormorant);
@@ -194,4 +207,69 @@ body {
 }
 .qp-navlink:hover::after {
   width: 100%;
+}
+
+/* ---------- Champs de formulaire ---------- */
+.qp-field {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(168, 133, 74, 0.7);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--qp-ink);
+  padding: 0.75rem 1rem;
+  outline: none;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.qp-field::placeholder {
+  color: #6b6560;
+  opacity: 0.7;
+}
+.qp-field:focus {
+  border-color: var(--qp-or-deep);
+  box-shadow: 0 0 0 3px rgba(201, 166, 107, 0.35);
+}
+
+/* ============================================================
+   Fiche de séance — modale ouverte par ancre, sans JavaScript.
+
+   Le lien de la carte pointe sur #fiche-<clé> ; :target rend la boîte
+   visible. Ouverture instantanée, aucun aller-retour serveur, et un lien
+   vers une fiche précise se partage tel quel. La fermeture, elle, vise un
+   fragment qui ne désigne AUCUN élément : un fragment non résolu laisse le
+   défilement intact, là où toute ancre réelle déplacerait la page.
+   ============================================================ */
+.qp-fiche {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(1rem, 4vw, 3rem) 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.qp-fiche:target {
+  display: flex;
+}
+/* Verrouille le défilement de l'arrière-plan tant qu'une fiche est ouverte : le
+   seul moyen sans JavaScript. */
+body:has(.qp-fiche:target) {
+  overflow: hidden;
+}
+.qp-fiche__fond {
+  position: fixed;
+  inset: 0;
+  background: rgba(27, 27, 27, 0.55);
+  backdrop-filter: blur(3px);
+}
+.qp-fiche__boite {
+  position: relative;
+  width: 100%;
+  max-width: 44rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgba(201, 166, 107, 0.55);
+  background: var(--qp-nacre);
+  box-shadow: 0 1.5rem 4rem rgba(27, 27, 27, 0.3);
+  padding: clamp(1.25rem, 3vw, 2rem);
 }

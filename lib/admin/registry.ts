@@ -10,7 +10,9 @@ import {
   hallOfFame,
   guestbookEntries,
   recruitmentApplications,
+  scheduleSlots,
 } from "@/lib/db/schema";
+import { DEPARTS } from "@/lib/presences/suivi";
 import type { MySqlTable } from "drizzle-orm/mysql-core";
 
 export type FieldType =
@@ -21,6 +23,7 @@ export type FieldType =
   | "boolean"
   | "date"
   | "datetime"
+  | "time"
   | "image"
   | "select"
   | "schedule"
@@ -39,7 +42,7 @@ export interface FieldDef {
   /** Champ d'interface non persisté en base (ex. coche de bascule). */
   virtual?: boolean;
   /** Remplit dynamiquement les options depuis la base au rendu. */
-  dynamicOptions?: "partners";
+  dynamicOptions?: "partners" | "comptes-discord";
 }
 
 export interface ResourceDef {
@@ -114,24 +117,152 @@ export const RESOURCES: Record<string, ResourceDef> = {
       },
     ],
   },
+  "emploi-du-temps": {
+    key: "emploi-du-temps",
+    label: "Emploi du temps",
+    labelSingular: "Créneau",
+    table: scheduleSlots,
+    canCreate: true,
+    listColumns: [
+      { name: "title", label: "Activité" },
+      { name: "startTime", label: "Heure" },
+    ],
+    fields: [
+      { name: "title", label: "Activité", type: "text", required: true },
+      {
+        name: "dayOfWeek",
+        label: "Jour",
+        type: "select",
+        required: true,
+        options: [
+          { value: "1", label: "Lundi" },
+          { value: "2", label: "Mardi" },
+          { value: "3", label: "Mercredi" },
+          { value: "4", label: "Jeudi" },
+          { value: "5", label: "Vendredi" },
+          { value: "6", label: "Samedi" },
+          { value: "7", label: "Dimanche" },
+        ],
+        help: "Le programme récurrent n'a pas d'historique : changer le jour déplace aussi les semaines déjà passées, où l'activité n'a pas eu lieu ce jour-là, et les photos posées sur ces séances cessent d'être trouvables — elles reviennent si l'on remet le jour d'origine. Pour déplacer durablement une activité, donnez une date de fin à ce créneau dans « Jusqu'au » et créez-en un nouveau.",
+      },
+      { name: "startTime", label: "Début", type: "time", required: true },
+      { name: "endTime", label: "Fin", type: "time" },
+      {
+        name: "category",
+        label: "Catégorie",
+        type: "select",
+        options: [
+          { value: "dressage", label: "Dressage" },
+          { value: "saut", label: "Saut & Cross" },
+          { value: "balade", label: "Balade" },
+          { value: "libre", label: "Activité libre" },
+          { value: "tournage", label: "Tournage & Photo" },
+          { value: "evenement", label: "Événement" },
+          { value: "repos", label: "Repos" },
+          { value: "autre", label: "Autre" },
+        ],
+        help: "Détermine la couleur de la carte dans le calendrier.",
+      },
+      { name: "description", label: "Description", type: "textarea" },
+      {
+        name: "intervalWeeks",
+        label: "Répétition",
+        type: "number",
+        help: "1 = toutes les semaines, 2 = une semaine sur deux, 3 = une sur trois… Comme pour le jour, la modification vaut aussi pour les semaines passées : les séances qui n'y tombent plus disparaissent de l'historique, photos comprises.",
+      },
+      {
+        name: "anchorDate",
+        label: "Semaine de référence",
+        type: "date",
+        help: "Utile seulement si la répétition est supérieure à 1 : indique une semaine où l'activité a bien lieu. Sans elle, l'activité revient toutes les semaines.",
+      },
+      {
+        name: "startsOn",
+        label: "À partir du",
+        type: "date",
+        help: "Laisser vide pour une activité sans date de début.",
+      },
+      {
+        name: "endsOn",
+        label: "Jusqu'au",
+        type: "date",
+        help: "Laisser vide pour une activité qui continue indéfiniment.",
+      },
+      {
+        name: "isActive",
+        label: "Affiché dans le calendrier",
+        type: "boolean",
+        help: "Décocher suspend l'activité sans la supprimer, ni perdre ses exceptions.",
+      },
+    ],
+  },
   staff: {
     key: "staff",
-    label: "Équipe",
-    labelSingular: "Membre",
+    label: "Équipe & membres",
+    labelSingular: "Fiche",
     table: staff,
     canCreate: true,
     listColumns: [
       { name: "name", label: "Nom" },
       { name: "role", label: "Rôle" },
+      { name: "isStaff", label: "Staff" },
+      { name: "arriveeLe", label: "Arrivée" },
       { name: "isActive", label: "Actif" },
     ],
     fields: [
       { name: "name", label: "Nom", type: "text", required: true },
       { name: "role", label: "Rôle", type: "text", required: true },
+      {
+        name: "isStaff",
+        label: "Fait partie du staff",
+        type: "boolean",
+        help: "Cochée : grande carte avec son image, son grade et son nom, en haut de la page « Équipe ». Décochée : parmi les membres, plus bas.",
+      },
       { name: "avatarUrl", label: "Photo / Avatar", type: "image", uploadCategory: "staff" },
       { name: "description", label: "Description", type: "textarea" },
+      {
+        name: "discordUserId",
+        label: "Compte Discord",
+        type: "select",
+        dynamicOptions: "comptes-discord",
+        help: "Relie la fiche aux présences que ce compte annonce, sur le site ou sur Discord, et lui ouvre l'espace membre. Un compte ne peut appartenir qu'à une seule fiche. L'onglet « Comptes Discord » fait les mêmes liens en une fois.",
+      },
+      {
+        name: "arriveeLe",
+        label: "Arrivée le",
+        type: "date",
+        help: "Les semaines d'avant ne comptent pas dans l'obligation de présence, celle de l'arrivée non plus. Laissée vide, elle prend le jour où la fiche devient active : à sa création si « Actif » est coché, sinon le jour où vous le cochez. Le brouillon d'une candidature acceptée n'a donc pas d'arrivée tant qu'il n'est pas activé. Vidée sur une fiche déjà active, elle reste vide, et toutes les semaines passées sont jugées.",
+      },
+      {
+        name: "essaiJusquAu",
+        label: "Période d'essai jusqu'au",
+        type: "date",
+        help: "Facultatif. Le dernier jour de l'essai, inclus. Videz-la quand l'essai est validé ; s'il ne l'est pas, choisissez le départ « Recalée ».",
+      },
+      {
+        name: "depart",
+        label: "Départ",
+        type: "select",
+        options: [
+          { value: "", label: "— Toujours membre —" },
+          ...DEPARTS.map((d) => ({ value: d.id, label: d.libelle })),
+        ],
+        help: "Une fiche avec un départ est désactivée à l'enregistrement : elle quitte le site, l'espace membre et le suivi des présences, et rejoint la liste des départs.",
+      },
+      {
+        name: "departLe",
+        label: "Date du départ",
+        type: "date",
+        showIf: { field: "depart", value: DEPARTS.map((d) => d.id) },
+        help: "Laissée vide : aujourd'hui.",
+      },
       { name: "sortOrder", label: "Ordre d'affichage", type: "number" },
-      { name: "isActive", label: "Actif", type: "boolean" },
+      {
+        name: "isActive",
+        label: "Actif",
+        type: "boolean",
+        help: "Décochée, la fiche disparaît du site, de l'espace membre et du suivi des présences.",
+      },
     ],
   },
   "galerie-categories": {

@@ -68,7 +68,11 @@ Magazine de luxe (Vogue), académie prestigieuse (papeterie, sceaux), univers ro
 |---------------------|-----------------------|------------------------------------------|
 | `/`                 | Accueil               | `site_settings` + `events` (à venir)    |
 | `/club`             | Le Club               | `site_settings`                          |
-| `/equipe`           | Équipe / Staff        | `staff`                                  |
+| `/equipe`           | Équipe : Staff + membres | `staff` (`is_staff`)                    |
+| `/equipe/[id]`      | Profil public         | `staff` + séances à venir                |
+| `/emploi-du-temps`  | Emploi du temps       | `schedule_slots` + `schedule_overrides` + `events` |
+| `/espace`           | Espace membre (Mes présences, graphiques, profil) | `presences`, `staff` (connexion Discord) |
+| `/espace/connexion` | Connexion membre      | OAuth2 Discord                           |
 | `/recrutement`      | Rejoindre             | `site_settings` + form → `recruitment_applications` |
 | `/galerie`          | Galerie (index)       | `gallery_categories`                     |
 | `/galerie/[cat]`    | Galerie catégorie     | `gallery_items`                          |
@@ -83,6 +87,13 @@ Magazine de luxe (Vogue), académie prestigieuse (papeterie, sceaux), univers ro
 | `/livre-d-or`       | Livre d'Or            | `guestbook_entries` (read + form)        |
 | `/hall-of-fame`     | Hall of Fame          | `hall_of_fame`                           |
 
+### API (publiques, chacune protégée à sa façon)
+| Route                              | Rôle                                   | Défense                          |
+|------------------------------------|----------------------------------------|----------------------------------|
+| `/api/discord/interactions`        | Bot Discord (commandes, boutons, menus) | Signature Ed25519 (corps brut)   |
+| `/api/cron/rappels`                | Rappel des cours à 18 h (heure de Paris) | `CRON_SECRET`                    |
+| `/api/membre/connexion`, `/api/membre/discord/retour` | Connexion Discord des membres (OAuth2) | `state` à usage unique           |
+
 ### Admin (protégées)
 | Route                   | Rôle                              |
 |-------------------------|-----------------------------------|
@@ -91,7 +102,9 @@ Magazine de luxe (Vogue), académie prestigieuse (papeterie, sceaux), univers ro
 | `/admin/posts`          | CRUD journal                      |
 | `/admin/evenements`     | CRUD événements                   |
 | `/admin/galerie`        | CRUD médias + catégories + upload |
-| `/admin/staff`          | CRUD membres                      |
+| `/admin/staff`          | Équipe & membres : fiches, + onglets descriptions à valider, infos privées, comptes Discord (`/admin/espace-membres`) |
+| `/admin/emploi-du-temps`| Créneaux récurrents et exceptions datées |
+| `/admin/presences`      | Suivi des présences (tableau, semaine, vue d'ensemble) |
 | `/admin/tenues`         | CRUD uniformes                    |
 | `/admin/partenaires`    | CRUD partenaires                  |
 | `/admin/faq`            | CRUD FAQ                          |
@@ -137,7 +150,8 @@ Toutes les tables sont définies dans `lib/db/schema.ts` (Drizzle).
 - **`gallery_categories`** (`id`, `slug` UNIQUE, `name`, `sort_order`)
 - **`gallery_items`** (`id`, `category_id` FK, `type` ENUM(`photo`,`video`), `url`, `thumbnail_url`, `caption`, `sort_order`)
 - **`outfits`** (`id`, `name`, `description`, `colors_json`, `horse`, `image_url`, `sort_order`)
-- **`staff`** (`id`, `name`, `role`, `avatar_url`, `description`, `sort_order`, `is_active`)
+- **`staff`** (`id`, `name`, `role`, `avatar_url`, `description`, `sort_order`, `is_active`, `is_staff`, `discord_user_id` UNIQUE, `arrivee_le`, `essai_jusqu_au`, `depart`, `depart_le`)
+  → Une fiche par membre ; `is_staff` sépare les grandes cartes (staff) des membres. `discord_user_id` relie la fiche à un compte Discord (jamais par le nom).
 - **`partners`** (`id`, `name`, `logo_url`, `url`, `description`, `sort_order`)
 - **`faq_entries`** (`id`, `question`, `answer`, `sort_order`)
 - **`hall_of_fame`** (`id`, `title`, `subtitle`, `body`, `image_url`, `year`, `sort_order`)
@@ -149,6 +163,17 @@ Toutes les tables sont définies dans `lib/db/schema.ts` (Drizzle).
 - **`form_definitions`** (`form_key` PK, `definition` LONGTEXT JSON, `updated_at`)
   → Surcharge d'un formulaire dynamique modifié depuis `/admin/formulaires`. Pas de ligne = version
   d'origine du code (`lib/forms/registry.ts`). Créée par `npm run db:setup-forms`.
+
+### Planning, présences, espace membre
+Installés par `npm run db:setup-planning` (additif, rejouable) ; détail des règles dans `AGENTS.md`.
+- **`schedule_slots`** — le programme récurrent (jour, heures, répétition en semaines, bornes).
+- **`schedule_overrides`** — exceptions datées : `cancel`, `replace`, `add`. On ne modifie jamais un créneau pour corriger une semaine.
+- **`schedule_reports`**, **`schedule_report_images`** — photos d'une séance, clefées sur la clé d'occurrence (`slot-<id>-<date>`, `extra-<id>`, `event-<id>`).
+- **`schedule_reminders`** — rappels Discord envoyés ; UNIQUE `(occurrence_key, kind)` : jamais deux fois le même.
+- **`presences`** — qui vient à quelle occurrence ; UNIQUE (compte, activité).
+- **`semaines_excusees`**, **`deuxiemes_chances`** — gestes de l'administration sur une fiche et un lundi.
+- **`staff_description_requests`** — description publique proposée par un membre, publiée après validation.
+- **`staff_private_infos`** — infos privées d'un membre (une ligne par info), supprimées avec la fiche (`ON DELETE CASCADE`).
 
 ### Médias
 - **`media`** (`id`, `filename`, `path`, `mime`, `size`, `uploaded_at`)

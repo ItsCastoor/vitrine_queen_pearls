@@ -27,9 +27,15 @@ export function AdminSidebar({
     router.refresh();
   }
 
+  // L'espace membre est un onglet de « Équipe » : son entrée reste allumée.
+  const estActif = (href: string, matchChildren: boolean) =>
+    pathname === href ||
+    (matchChildren && pathname.startsWith(`${href}/`)) ||
+    (href === "/admin/staff" && pathname.startsWith("/admin/espace-membres"));
+
   const linkClass = (href: string, matchChildren = false) =>
     `flex items-center justify-between gap-2 rounded-lg px-4 py-2 text-sm transition-colors ${
-      pathname === href || (matchChildren && pathname.startsWith(`${href}/`))
+      estActif(href, matchChildren)
         ? "bg-or/20 text-or-deep"
         : "text-ink/70 hover:bg-rose/40 hover:text-ink"
     }`;
@@ -45,6 +51,7 @@ export function AdminSidebar({
   };
 
   const visibleResources = RESOURCE_NAV.filter((r) => can(r.key));
+  const peutVoirPresences = can("absences");
 
   return (
     <aside className="w-full shrink-0 border-b border-or/20 bg-nacre lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:overflow-y-auto lg:border-r lg:border-b-0">
@@ -66,7 +73,7 @@ export function AdminSidebar({
           Tableau de bord
         </Link>
 
-        {visibleResources.length > 0 && (
+        {(visibleResources.length > 0 || peutVoirPresences) && (
           <>
             <p className="qp-overline mt-5 mb-2 px-4">Contenu</p>
             {visibleResources.map((r) => (
@@ -75,6 +82,14 @@ export function AdminSidebar({
                 {badge(r.key)}
               </Link>
             ))}
+            {/* Les présences ne sont pas une ressource du registre : sans cette entrée,
+                l'écran ne serait joignable qu'en tapant son adresse. Même condition que
+                la page (`requirePermission("absences")`). */}
+            {peutVoirPresences && (
+              <Link href="/admin/presences" className={linkClass("/admin/presences", true)}>
+                <span>Présences</span>
+              </Link>
+            )}
           </>
         )}
 

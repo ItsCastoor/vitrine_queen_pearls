@@ -24,11 +24,13 @@ export default async function EditResourcePage({
   if (!row) notFound();
 
   const action = saveResource.bind(null, resourceKey, id);
-  const fields = await resolveDynamicFields(resource.fields);
   const values =
     row.partnerId != null
       ? { ...row, partnerId: String(row.partnerId) }
       : row;
+  // Les valeurs sont passées aux options dynamiques : celle déjà enregistrée doit
+  // y figurer, sinon enregistrer sans toucher au champ l'effacerait.
+  const fields = await resolveDynamicFields(resource.fields, values);
 
   return (
     <div>

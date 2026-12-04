@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, lt, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { triOrdonne } from "@/lib/admin/ordre";
 import {
   posts,
   events,
@@ -15,10 +16,62 @@ import {
   siteSettings,
 } from "@/lib/db/schema";
 
+const FENETRE_JOURNAL_MS = 60_000;
+const ENTREES_JOURNAL_MAX = 100;
+const dernierJournal = new Map<string, number>();
+
+/**
+ * Trace une lecture tolérante qui a échoué, sur UNE ligne : étiquette, code et
+ * message tronqué. Le repli vide reste inchangé ; sans cette ligne, un `DB_PORT`
+ * oublié donnait un site public vide que rien ne signalait.
+ *
+ * Drizzle enveloppe l'erreur du pilote : son message à lui contient la requête
+ * SQL complète et ses paramètres, qui peuvent être des données personnelles. On
+ * descend donc à la cause, et on ne journalise jamais ce texte-là.
+ *
+ * Une même ligne n'est écrite qu'une fois par minute : une page publique lit
+ * plusieurs fois par rendu, et une base coupée produirait des centaines de
+ * lignes identiques.
+ */
+export function journaliserLecture(etiquette: string, err: unknown): void {
+  try {
+    let racine: unknown = err;
+    for (let i = 0; i < 5; i++) {
+      const cause = (racine as { cause?: unknown } | null)?.cause;
+      if (!cause || typeof cause !== "object") break;
+      racine = cause;
+    }
+    const e = (racine ?? {}) as { code?: unknown; name?: unknown; message?: unknown };
+    const code = typeof e.code === "string" ? e.code : "?";
+    let message = typeof e.message === "string" ? e.message : "";
+    if (message.startsWith("Failed query")) message = "requête en échec (texte non journalisé)";
+    // Une erreur de syntaxe cite un extrait de la requête après « near ».
+    if (code === "ER_PARSE_ERROR") message = message.split(" near ")[0];
+    message = message.replace(/\s+/g, " ").trim().slice(0, 200) || (typeof e.name === "string" ? e.name : "erreur sans message");
+
+    const cle = `${etiquette}|${code}|${message}`;
+    const maintenant = Date.now();
+    const vu = dernierJournal.get(cle);
+    if (vu !== undefined && maintenant - vu < FENETRE_JOURNAL_MS) return;
+
+    if (dernierJournal.size >= ENTREES_JOURNAL_MAX) {
+      for (const [k, t] of dernierJournal) {
+        if (maintenant - t >= FENETRE_JOURNAL_MS) dernierJournal.delete(k);
+      }
+      if (dernierJournal.size >= ENTREES_JOURNAL_MAX) dernierJournal.clear();
+    }
+    dernierJournal.set(cle, maintenant);
+    console.error(`[lecture] ${etiquette} en échec, repli utilisé : ${code} ${message}`);
+  } catch {
+    // Une trace ne doit jamais faire échouer la lecture qu'elle accompagne.
+  }
+}
+
 async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await fn();
-  } catch {
+  } catch (err) {
+    journaliserLecture("pages publiques", err);
     return fallback;
   }
 }
@@ -119,8 +172,29 @@ export const getStaff = () =>
         .select()
         .from(staff)
         .where(eq(staff.isActive, true))
-        .orderBy(asc(staff.sortOrder)),
+        .orderBy(...triOrdonne(staff)),
     [],
+  );
+
+/** Le profil public d'une fiche ACTIVE, ou `null` : une fiche désactivée n'a plus de page. */
+export const getFichePublique = (id: number) =>
+  safe(
+    async () => {
+      const [row] = await db
+        .select({
+          id: staff.id,
+          name: staff.name,
+          role: staff.role,
+          avatarUrl: staff.avatarUrl,
+          description: staff.description,
+          isStaff: staff.isStaff,
+        })
+        .from(staff)
+        .where(and(eq(staff.id, id), eq(staff.isActive, true)))
+        .limit(1);
+      return row ?? null;
+    },
+    null,
   );
 
 export const getGalleryCategories = () =>

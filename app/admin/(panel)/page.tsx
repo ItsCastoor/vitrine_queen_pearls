@@ -28,6 +28,9 @@ export default async function AdminDashboard() {
   );
 
   const specialLinks = [
+    // Les présences n'ont pas de ressource dans le registre : l'accès rapide est le
+    // seul lien du tableau de bord vers cet écran (module « absences »).
+    { key: "absences" as ModuleKey,   label: "Présences", href: "/admin/presences" },
     { key: "parametres" as ModuleKey, label: "Paramètres", href: "/admin/parametres", always: true },
     { key: "membres" as ModuleKey,    label: "Membres admin", href: "/admin/membres" },
     { key: "roles" as ModuleKey,      label: "Rôles & permissions", href: "/admin/roles" },
