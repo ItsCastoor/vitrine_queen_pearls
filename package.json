@@ -23,6 +23,7 @@
     "db:setup-staff-section": "tsx scripts/setup-staff-section.ts",
     "db:setup-espace-membre": "tsx scripts/setup-espace-membre.ts",
     "test:schedule": "tsx scripts/test-schedule.ts",
+    "test:ordre": "tsx scripts/test-ordre.ts",
     "test:rappels": "tsx scripts/test-rappels.ts",
     "test:presences": "tsx scripts/test-presences.ts",
     "test:discord": "tsx scripts/test-discord-bot.ts",

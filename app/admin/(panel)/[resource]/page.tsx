@@ -4,6 +4,7 @@ import { getResource } from "@/lib/admin/registry";
 import { listRows } from "@/lib/admin/queries";
 import { deleteResource } from "@/app/admin/actions";
 import { DeleteButton } from "@/components/admin/DeleteButton";
+import { ListeOrdonnable } from "@/components/admin/ListeOrdonnable";
 import { formatDate } from "@/lib/format";
 import { requirePermission } from "@/lib/auth/permissions";
 import type { ModuleKey } from "@/lib/auth/permissions";
@@ -18,7 +19,7 @@ function renderCell(value: unknown): string {
   if (value instanceof Date) return formatDate(value);
   const s = String(value);
   // Une colonne de jour (`mode: "string"`, ex. l'arrivée d'une fiche) arrive en ISO brut.
-  if (/^d{4}-d{2}-d{2}$/.test(s)) return formatDate(`${s}T12:00:00`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return formatDate(`${s}T12:00:00`);
   return s.length > 60 ? s.slice(0, 60) + "…" : s;
 }
 
@@ -39,6 +40,15 @@ export default async function ResourceListPage({
   // propositions (script pas encore lancé), l'onglet s'affiche sans pastille.
   const enAttente = resourceKey === "staff" ? await nombrePropositionsEnAttente().catch(() => 0) : 0;
 
+  const actions = (id: number) => (
+    <div className="flex items-center justify-end gap-4">
+      <Link href={`/admin/${resourceKey}/${id}`} className="text-xs text-or-deep underline">
+        Modifier
+      </Link>
+      <DeleteButton action={deleteResource.bind(null, resourceKey, String(id))} />
+    </div>
+  );
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -55,6 +65,33 @@ export default async function ResourceListPage({
 
       {resourceKey === "staff" && <OngletsSororite actif="fiches" enAttente={enAttente} />}
 
+      {resource.ordre && rows.length > 0 ? (
+        <div className="mt-8">
+          <ListeOrdonnable
+            ressource={resourceKey}
+            forme="table"
+            entetes={[...resource.listColumns.map((c) => c.label), ""]}
+            lignes={rows.map((row) => {
+              const id = (row as { id: number }).id;
+              const premier = row[resource.listColumns[0]?.name ?? ""];
+              return {
+                id,
+                libelle: premier == null || premier === "" ? `n° ${id}` : String(premier),
+                contenu: (
+                  <>
+                    {resource.listColumns.map((c) => (
+                      <td key={c.name} className="px-5 py-3 text-ink/80">
+                        {renderCell(row[c.name])}
+                      </td>
+                    ))}
+                    <td className="px-5 py-3">{actions(id)}</td>
+                  </>
+                ),
+              };
+            })}
+          />
+        </div>
+      ) : (
       <div className="qp-card mt-8 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
@@ -87,19 +124,7 @@ export default async function ResourceListPage({
                         {renderCell(row[c.name])}
                       </td>
                     ))}
-                    <td className="px-5 py-3">
-                      <div className="flex items-center justify-end gap-4">
-                        <Link
-                          href={`/admin/${resourceKey}/${id}`}
-                          className="text-xs text-or-deep underline"
-                        >
-                          Modifier
-                        </Link>
-                        <DeleteButton
-                          action={deleteResource.bind(null, resourceKey, String(id))}
-                        />
-                      </div>
-                    </td>
+                    <td className="px-5 py-3">{actions(id)}</td>
                   </tr>
                 );
               })
@@ -107,6 +132,7 @@ export default async function ResourceListPage({
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }

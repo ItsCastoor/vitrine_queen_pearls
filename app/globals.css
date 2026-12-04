@@ -273,3 +273,14 @@ body:has(.qp-fiche:target) {
   box-shadow: 0 1.5rem 4rem rgba(27, 27, 27, 0.3);
   padding: clamp(1.25rem, 3vw, 2rem);
 }
+
+/* ---------- Glisser-déposer de l'admin (ListeOrdonnable) ----------
+   Posée sur <html> le temps d'un glisser : le pointeur sort vite de la ligne,
+   et sans cela il sélectionnerait le texte qu'il survole et reprendrait la
+   flèche des liens croisés en chemin. */
+.qp-glisser-en-cours,
+.qp-glisser-en-cours * {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing !important;
+}

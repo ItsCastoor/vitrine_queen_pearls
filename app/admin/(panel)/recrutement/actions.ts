@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { recruitmentApplications, staff, siteSettings } from "@/lib/db/schema";
 import { requireAdmin } from "@/lib/auth/session";
+import { prochainRang } from "@/lib/admin/ordre";
 
 type Status = "new" | "read" | "accepted" | "rejected";
 
@@ -81,6 +82,8 @@ export async function setApplicationStatus(
           role: roleLabel,
           description,
           isActive: false, // brouillon — en attente de validation pour publication
+          // En fin de liste : au rang 0 par défaut, la fiche passerait devant toutes celles qu'on a ordonnées.
+          sortOrder: await prochainRang(staff),
         });
       }
     }

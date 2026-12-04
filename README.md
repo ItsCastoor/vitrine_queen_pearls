@@ -180,7 +180,7 @@ Ouvrir [http://localhost:3000](http://localhost:3000) pour la vitrine, [http://l
 | `npm run db:sync-permissions` | Accorde les nouveaux modules au Superadmin (inclus dans `db:setup-planning`) |
 | `npm run db:clean-reports` | Supprime les fiches de séance sans photo (`-- --verifier` : contrôle seul) |
 | `npm run discord:commands` | Déclare les commandes du bot (remplace celles du serveur) |
-| `npm run test:schedule` · `test:presences` · `test:discord` · `test:rappels` · `test:espace` · `test:fiches` | Tests purs, sans base ni Discord |
+| `npm run test:schedule` · `test:presences` · `test:discord` · `test:rappels` · `test:espace` · `test:fiches` · `test:ordre` | Tests purs, sans base ni Discord |
 
 ---
 
@@ -485,7 +485,7 @@ Arborescence complète des pages : voir [`context.md`](./context.md) §3.
 
 Depuis l'espace admin, on peut gérer :
 - Posts du journal, événements, galerie (avec upload d'images)
-- Équipe & membres (fiches, descriptions à valider, infos privées, comptes Discord), tenues, partenaires, FAQ, Hall of Fame
+- Équipe & membres (fiches, descriptions à valider, infos privées, comptes Discord) — **l'ordre d'affichage se règle en glissant les lignes** (souris, doigt ou flèches du clavier) —, tenues, partenaires, FAQ, Hall of Fame
 - Emploi du temps (créneaux récurrents et exceptions) et suivi des présences
 - Modération du Livre d'Or et des candidatures de recrutement
 - Textes éditables des pages Accueil / Club / Lore

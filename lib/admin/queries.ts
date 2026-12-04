@@ -64,7 +64,9 @@ export async function listRows(resourceKey: string): Promise<Row[]> {
       .select()
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .from(resource.table as any)
-      .orderBy(sql`id desc`);
+      // Une liste réordonnable s'affiche dans l'ordre du SITE : c'est cet ordre-là
+      // qu'on glisse.
+      .orderBy(...(resource.ordre ? triOrdonne(resource.table, resource.ordre.departage) : [sql`id desc`]));
     return rows as Row[];
   } catch {
     return [];

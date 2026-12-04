@@ -17,6 +17,7 @@ import { avecReprise } from "@/lib/membre/reprise";
 import { requirePermission, type ModuleKey } from "@/lib/auth/permissions";
 import { recalerPresencesEvenement } from "@/lib/presences/queries";
 import { jourDeLEvenement } from "@/lib/schedule/core";
+import { enregistrerOrdre, prochainRang, ressourceOrdonnable, type ResultatOrdre } from "@/lib/admin/ordre";
 
 function coerceField(field: FieldDef, formData: FormData): unknown {
   const raw = formData.get(field.name);
@@ -177,11 +178,40 @@ export async function saveResource(
       await recalerPresencesEvenement(id, jourDeLEvenement(values.startsAt));
     }
   } else {
+    // Une ligne créée arrive en fin de liste. Au rang 0 par défaut, elle
+    // passerait devant toutes celles qu'on vient d'ordonner.
+    if (resource.ordre) values.sortOrder = await prochainRang(resource.table);
     await db.insert(table).values(values);
   }
 
   revalidatePath(`/admin/${resourceKey}`);
   redirect(`/admin/${resourceKey}`);
+}
+
+/**
+ * Enregistre l'ordre d'une liste après un glisser-déposer.
+ *
+ * Rend un résultat au lieu de rediriger : le composant l'appelle en arrière-plan,
+ * a déjà affiché le nouvel ordre, et doit pouvoir le reprendre en disant pourquoi.
+ * Comme toute Server Action, elle se joint par un POST direct : session ET
+ * permission du module sont revérifiées ici.
+ */
+export async function reordonner(resourceKey: string, ids: number[]): Promise<ResultatOrdre> {
+  await requireAdmin();
+  if (!ressourceOrdonnable(resourceKey)) {
+    return { ok: false, erreur: "Cette liste ne se réordonne pas." };
+  }
+  await requirePermission(resourceKey as ModuleKey);
+
+  try {
+    const resultat = await enregistrerOrdre(resourceKey, ids);
+    // L'ordre se lit sur le site public (page Équipe, espace membre, rappels).
+    if (resultat.ok) revalidatePath("/", "layout");
+    return resultat;
+  } catch (err) {
+    console.error("[ordre] enregistrement impossible", resourceKey, err);
+    return { ok: false, erreur: "La base n'a pas répondu : l'ordre n'a pas été enregistré." };
+  }
 }
 
 export async function deleteResource(

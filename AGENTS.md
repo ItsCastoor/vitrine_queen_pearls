@@ -34,7 +34,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 | Installer planning, présences, espace membre (additif, rejouable) | `npm run db:setup-planning` |
 | Accorder les nouveaux modules au Superadmin | `npm run db:sync-permissions` |
 | Déclarer les commandes du bot    | `npm run discord:commands` |
-| Tests sans base (planning, présences, bot, rappels, espace, fiches) | `npm run test:schedule` · `test:presences` · `test:discord` · `test:rappels` · `test:espace` · `test:fiches` |
+| Tests sans base (planning, présences, bot, rappels, espace, fiches, ordre) | `npm run test:schedule` · `test:presences` · `test:discord` · `test:rappels` · `test:espace` · `test:fiches` · `test:ordre` |
 
 Avant `db:*` ou `dev` : **ouvrir le tunnel SSH** (voir README).
 
@@ -311,6 +311,17 @@ Alias d'import : `@/*` (à configurer dans `tsconfig.json` si pas déjà fait).
 - `saveResource` et `deleteResource` vérifient `requirePermission(<ressource>)` : une Server Action se joint par un POST direct.
 - Le module `absences` garde sa CLÉ (inscrite dans `role_permissions`) mais suit les PRÉSENCES : libellé « Présences », écran `/admin/presences`.
 - Le COMPTE admin se revérifie en base à chaque rendu (`sessionAdmin`) : un compte supprimé ou désactivé perd l'accès aussitôt.
+
+## Ordre d'affichage (glisser-déposer)
+- **Aujourd'hui, seule la liste « Équipe & membres » (`staff`) se réordonne.** L'ordre ne s'y saisit pas, il se glisse. Une ressource se déclare réordonnable par `ordre` dans `lib/admin/registry.ts` ; sa liste admin passe alors par `ListeOrdonnable`. **Ne jamais mettre `sortOrder` dans ses `fields`** : le formulaire d'une fiche réécrirait son rang à chaque enregistrement, par-dessus l'ordre glissé. Les autres ressources (partenaires, FAQ, tenues…) gardent leur champ « Ordre » saisi à la main : pour les passer au glisser-déposer, ajouter `ordre`, retirer le champ, et vérifier que chaque lecture publique passe par `triOrdonne()`.
+- **Un seul ordre pour tout le monde.** La page « Équipe » sépare le staff (grandes cartes) des membres, chaque groupe gardant l'ordre relatif de la liste admin : glisser une fiche n'importe où dans la liste suffit.
+- **L'admin et le site trient par la MÊME fonction, `triOrdonne()`**, départage compris (`ancien` : à rang égal, la plus ancienne d'abord). Tant que personne n'a rien glissé, tous les rangs valent 0 : sans départage commun, la liste qu'on réordonne n'était pas l'ordre du site. Toute nouvelle lecture publique de `staff` passe par elle (`lib/data.ts`, `lib/admin/queries.ts`). Aucune migration : le premier glisser écrit les rangs 1, 2, 3…
+- **Toute création donne `prochainRang()`** — `saveResource`, mais aussi l'insertion directe de l'acceptation d'une candidature (`app/admin/(panel)/recrutement/actions.ts`). Au rang 0 par défaut, la fiche passerait devant toutes celles qu'on vient d'ordonner. Toute nouvelle insertion dans `staff` doit faire pareil.
+- **`reordonner()` (Server Action) revérifie la session ET la permission du module** : elle se joint par un POST direct. Elle rend un résultat (`ResultatOrdre`) au lieu de rediriger : le composant a déjà affiché le nouvel ordre et doit pouvoir le reprendre en disant pourquoi.
+- **L'enregistrement refuse une liste qui ne désigne pas exactement les lignes en base** (`memesIdentifiants`) : la page a pu être chargée avant un ajout ou une suppression, et un ordre partiel laisserait des rangs se percuter. L'écriture est UNE instruction (`UPDATE … CASE`, `lib/admin/ordre-sql.ts`, sans `server-only` pour pouvoir la générer dans un script) : tout ou rien.
+- **On saisit la ligne n'importe où**, sauf sur ses liens, boutons et champs, qui gardent leur clic. À la souris (et par la poignée ⠿), elle part après 5 px de mouvement : un simple clic ne déplace rien. **Au doigt, hors poignée, il faut un appui long** (250 ms) : sinon aucune liste de l'admin ne pourrait plus défiler au doigt. Au clavier : flèches ↑ ↓ sur la poignée (envoyées une demi-seconde après la dernière touche), Échap pendant un glisser.
+- **Pendant le glisser, l'ordre du DOM ne change PAS** : la ligne suit le pointeur par une translation, les autres s'écartent pour montrer où elle tombera (`calculerGlisser`, `lib/admin/ordre-core.ts`, module PUR), et l'ordre n'est posé qu'au lâcher. La place visée se calcule avec le **haut** de la ligne tirée et non son centre : une ligne lâchée sans bouger reste en place quelles que soient les hauteurs. `npm run test:ordre` le vérifie — **le relancer après toute modification de `ordre-core.ts`**.
+- Le glisser écoute le pointeur sur la **fenêtre**, pas sur la ligne, et s'annule sur Échap, perte de la fenêtre, mouvement sans bouton et `pointercancel`. Pendant un glisser, `<html>` porte `qp-glisser-en-cours` (`globals.css`) : pas de sélection de texte, curseur de prise partout. Un refus de l'enregistrement remet l'ordre de la base et le dit : une liste qui aurait l'air enregistrée sans l'être se découvrirait sur le site.
 
 ## Sécurité (non négociable)
 - Tout endpoint sous `/admin` ou `/api/admin` doit vérifier la session via `requireAdmin()`.

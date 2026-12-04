@@ -53,6 +53,13 @@ export interface ResourceDef {
   fields: FieldDef[];
   listColumns: { name: string; label: string }[];
   orderBy?: string;
+  /**
+   * Liste réordonnable par glisser-déposer (colonne `sort_order`). Le départage
+   * range les lignes de même rang : `recent` met les plus récentes d'abord.
+   * Ne JAMAIS mettre `sortOrder` dans `fields` d'une telle ressource : un nombre
+   * saisi dans le formulaire écraserait l'ordre glissé à chaque enregistrement.
+   */
+  ordre?: { departage: "ancien" | "recent" };
   canCreate?: boolean;
   /** Si défini, le slug est généré automatiquement à partir de ce champ. */
   slugFrom?: string;
@@ -202,6 +209,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
     labelSingular: "Fiche",
     table: staff,
     canCreate: true,
+    ordre: { departage: "ancien" },
     listColumns: [
       { name: "name", label: "Nom" },
       { name: "role", label: "Rôle" },
