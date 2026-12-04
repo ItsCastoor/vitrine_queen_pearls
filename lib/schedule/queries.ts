@@ -75,6 +75,7 @@ export async function getSlots(strict = false): Promise<SlotInput[]> {
     startsOn: r.startsOn,
     endsOn: r.endsOn,
     isActive: r.isActive,
+    mentions: r.mentions,
   }));
 }
 
@@ -107,6 +108,7 @@ export async function getOverrides(monday: string, strict = false): Promise<Over
     endTime: r.endTime,
     category: r.category,
     reason: r.reason,
+    mentions: r.mentions,
   }));
 }
 

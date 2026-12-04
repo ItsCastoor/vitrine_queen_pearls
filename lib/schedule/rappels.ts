@@ -4,6 +4,18 @@ import type { DiscordEmbed } from "@/lib/discord";
 import { estRepos } from "@/lib/presences/core";
 import { plage } from "./layout";
 import type { DaySchedule, Occurrence } from "./core";
+import { texteDeMention, type Destinataires } from "./mentions";
+
+// Qui est notifié vit dans `./mentions` (plusieurs rôles, choix par cours). Ré-exporté
+// ici : c'est là que la route et les tests ont l'habitude de le trouver.
+export {
+  destinatairesDuCours,
+  lireDestinataires,
+  mentionRetenue,
+  mentionsAutorisees,
+  texteDeMention,
+  type Destinataires,
+} from "./mentions";
 
 /**
  * Quand faut-il rappeler une séance, et que faut-il dire ?
@@ -204,63 +216,6 @@ function quand(dateSeance: string, aujourdHui: string): string {
  */
 export interface PresentPourRappel {
   nom: string;
-}
-
-/**
- * Qui le rappel notifie : tout le serveur (`@everyone`, le choix du club — il y
- * avait trop de rôles à citer), un rôle précis, ou personne (`null`).
- */
-export type Destinataires = "tous" | { role: string };
-
-/**
- * Lit `DISCORD_MENTION_RAPPEL` : absente ou « everyone » = tout le serveur,
- * « aucune » = personne, un identifiant = ce rôle. Une valeur illisible ne notifie
- * PERSONNE : réveiller tout le serveur sur une faute de frappe serait pire que se
- * taire un soir.
- */
-export function lireDestinataires(valeur: string | null | undefined): Destinataires | null {
-  const v = (valeur ?? "").trim().toLowerCase().replace(/^@/, "");
-  if (v === "" || v === "everyone" || v === "tous") return "tous";
-  if (v === "aucune" || v === "personne" || v === "none") return null;
-  if (/^\d{17,20}$/.test(v)) return { role: v };
-  return null;
-}
-
-/** La mention, seule dans `content` : dans l'encadré, elle ne notifierait personne. */
-export function texteDeMention(d: Destinataires | null | undefined): string | undefined {
-  if (!d) return undefined;
-  return d === "tous" ? "@everyone" : `<@&${d.role}>`;
-}
-
-/**
- * Ce que Discord a le droit de notifier : EXACTEMENT la mention voulue, rien d'autre.
- *
- * `parse: ["everyone"]` n'ouvre que `@everyone` et `@here` du `content` — qui ne
- * porte que notre mention : la description d'une séance vit dans l'encadré, où
- * aucune mention ne notifie jamais. Sans destinataire, `parse: []` : un
- * « @everyone » glissé n'importe où ne réveille personne.
- */
-export function mentionsAutorisees(
-  d: Destinataires | null | undefined,
-): { parse: "everyone"[]; roles?: string[] } {
-  if (!d) return { parse: [] };
-  return d === "tous" ? { parse: ["everyone"] } : { parse: [], roles: [d.role] };
-}
-
-/**
- * Discord a-t-il VRAIMENT notifié ? Sans la permission « Mentionner @everyone »
- * (ou un rôle non mentionnable), le message part quand même, la mention s'affiche
- * en clair — et personne n'est prévenu, sans erreur. Le message créé le dit :
- * `mention_everyone`, `mention_roles`. Une réponse illisible ne prouve rien : dans
- * le doute, on ne crie pas au loup.
- */
-export function mentionRetenue(
-  d: Destinataires | null | undefined,
-  cree: { mention_everyone?: unknown; mention_roles?: unknown } | null,
-): boolean {
-  if (!d || !cree) return true;
-  if (d === "tous") return typeof cree.mention_everyone !== "boolean" || cree.mention_everyone;
-  return !Array.isArray(cree.mention_roles) || cree.mention_roles.includes(d.role);
 }
 
 /** Ce qui varie d'un serveur Discord à l'autre, et vient donc de l'environnement. */

@@ -21,7 +21,26 @@ import mysql from "mysql2/promise";
  * Rejouable sans risque : les tables sont créées si absentes, et même avec
  * `--amorcer` le programme n'est posé que si aucun créneau n'existe — relancer
  * le script n'écrase jamais un programme déjà saisi.
+ *
+ * Les colonnes `mentions` (qui le rappel de 18 h prévient) s'ajoutent APRÈS coup,
+ * aux tables déjà installées : à lancer AVANT de déployer le code qui les lit. Dans
+ * ce sens-là c'est sans danger — l'ancien code ignore une colonne qu'il ne connaît
+ * pas — alors que l'ordre inverse ferait échouer toute lecture du programme.
  */
+
+/** Colonnes ajoutées après la première installation, sans valeur par défaut (null = « ne rien dire »). */
+const COLONNES: { table: string; colonne: string; ajout: string }[] = [
+  {
+    table: "schedule_slots",
+    colonne: "mentions",
+    ajout: "ALTER TABLE `schedule_slots` ADD COLUMN `mentions` varchar(500) NULL",
+  },
+  {
+    table: "schedule_overrides",
+    colonne: "mentions",
+    ajout: "ALTER TABLE `schedule_overrides` ADD COLUMN `mentions` varchar(500) NULL",
+  },
+];
 
 const PROGRAMME = [
   { jour: 1, titre: "Dressage partenariat", categorie: "dressage" },
@@ -93,6 +112,19 @@ async function main() {
     ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
   `);
   console.log("✔ Table schedule_overrides prête.");
+
+  for (const c of COLONNES) {
+    const [existe] = await conn.execute<mysql.RowDataPacket[]>(
+      "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+      [c.table, c.colonne],
+    );
+    if (existe.length > 0) {
+      console.log(`• ${c.table}.${c.colonne} déjà présente.`);
+      continue;
+    }
+    await conn.execute(c.ajout);
+    console.log(`✔ ${c.table}.${c.colonne} ajoutée.`);
+  }
 
   const [rows] = await conn.execute<mysql.RowDataPacket[]>(
     "SELECT COUNT(*) AS n FROM `schedule_slots`",

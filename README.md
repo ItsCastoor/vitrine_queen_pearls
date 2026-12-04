@@ -343,9 +343,16 @@ npm run test:discord   # parcours complets et refus de permission, sans Discord 
 À 18 h, un message rappelle les séances **du jour** dans un salon : un **encadré** avec
 la description de la séance, les présences déjà annoncées, la question de présence
 (✅ je viens · ❌ je ne viens pas · ❓ je ne sais pas encore) et un lien vers le panneau.
-La mention (`@everyone` par défaut, réglable par `DISCORD_MENTION_RAPPEL`) est posée
-**au-dessus** de l'encadré : une mention dans un encadré s'affiche mais ne notifie personne.
-Les journées sans séance sont annoncées aussi, sans mention.
+La mention est posée **au-dessus** de l'encadré : une mention dans un encadré s'affiche mais
+ne notifie personne. Les journées sans séance sont annoncées aussi, sans mention.
+
+**Qui est prévenu se choisit cours par cours**, dans l'admin (« Qui prévenir à 18 h » :
+tout le monde, ou un ou plusieurs rôles). Rien de coché : le niveau du dessus — le créneau
+récurrent pour une modification d'une semaine, puis le réglage du site `DISCORD_MENTION_RAPPEL`
+(`@everyone` s'il est vide). Les rôles proposés sont ceux de `DISCORD_ROLES_MENTIONNABLES`, au
+format `Nom=identifiant` séparés par des virgules ; un rôle retiré de cette liste n'est plus
+notifié, et le cours qui ne portait que lui reste silencieux. Le rapport de la route
+(`?blanc=oui` pour l'essai à blanc) dit, pour chaque rappel posté ou simulé, qui est mentionné.
 
 Trois réglages Discord conditionnent le rappel. Aucun ne fait échouer la route : l'absence
 se lit dans le rapport (corps de la réponse, toujours HTTP 200).
@@ -358,7 +365,7 @@ se lit dans le rapport (corps de la réponse, toujours HTTP 200).
 
 Le bot doit avoir dans ce salon : « Voir le salon », « Envoyer des messages » et les trois
 permissions du tableau. Variables : `CRON_SECRET` (**obligatoire** : sans lui la route refuse tout), `DISCORD_SALON_RAPPELS`
-(le salon), `DISCORD_MENTION_RAPPEL`, `DISCORD_BOT_TOKEN`. Générer un secret neuf :
+(le salon), `DISCORD_MENTION_RAPPEL`, `DISCORD_ROLES_MENTIONNABLES`, `DISCORD_BOT_TOKEN`. Générer un secret neuf :
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"

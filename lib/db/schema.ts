@@ -295,6 +295,13 @@ export const scheduleSlots = mysqlTable("schedule_slots", {
   startsOn: date("starts_on", { mode: "string" }),
   endsOn: date("ends_on", { mode: "string" }),
   isActive: boolean("is_active").notNull().default(true),
+  /**
+   * Qui le rappel de 18 h prévient dans Discord : « everyone » ou des identifiants de
+   * rôles séparés par des virgules (`lib/schedule/mentions.ts`). Null = le réglage du
+   * site. Colonne ajoutée après coup (`npm run db:setup-schedule`) : à installer AVANT
+   * de déployer le code qui la lit, sinon la lecture du programme échoue.
+   */
+  mentions: varchar("mentions", { length: 500 }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -322,6 +329,8 @@ export const scheduleOverrides = mysqlTable("schedule_overrides", {
   category: varchar("category", { length: 32 }),
   /** Motif affiché quand une séance est annulée. */
   reason: varchar("reason", { length: 191 }),
+  /** Qui prévenir ce jour-là. Null = le choix du créneau, ou le réglage du site pour un ajout. */
+  mentions: varchar("mentions", { length: 500 }),
   createdAt: createdAt(),
 });
 

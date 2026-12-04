@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { mondayOf, weekDates, type Occurrence } from "@/lib/schedule/core";
+import { maintenantIci } from "@/lib/dates";
+import { estRepos } from "@/lib/presences/core";
 import { CATEGORY_LIST, category, DAY_LABELS } from "@/lib/schedule/categories";
 import { plage } from "@/lib/schedule/layout";
 import type { Fiche } from "@/lib/schedule/reports";
 import { CompteRendu } from "./CompteRendu";
+import { ChoixMention, PrevientQui } from "./ChoixMention";
 import { BoutonEnvoi } from "@/components/admin/BoutonEnvoi";
 import {
   addOccurrence,
@@ -39,6 +42,12 @@ function OptionsCategorie() {
       ))}
     </>
   );
+}
+
+/** La séance n'a pas encore commencé (heure de Paris) : après, plus aucun rappel ne peut partir pour elle. */
+function pasCommencee(o: Occurrence): boolean {
+  const ici = maintenantIci();
+  return o.date > ici.date || (o.date === ici.date && o.startTime > ici.heure);
 }
 
 /** « Mercredi 06/01 » — le jour de la semaine aide à se repérer, la date seule non. */
@@ -167,6 +176,10 @@ export function PanneauSeance({
             )}
             {o.kind === "extra" && <span className="text-mist">Ajout ponctuel</span>}
             {o.kind === "event" && <span className="text-mist">Événement du site</span>}
+            {/* Seulement une séance qui peut encore être rappelée : ni annulée, ni « Repos », ni déjà
+                commencée. Un événement du site y figure aussi — il est rappelé comme les autres,
+                avec le réglage du site. */}
+            {!o.cancelled && !estRepos(o) && pasCommencee(o) && <PrevientQui mentions={o.mentions} />}
           </div>
         </div>
         <Link
@@ -240,6 +253,7 @@ export function PanneauSeance({
                   className={champ}
                 />
               </label>
+              <ChoixMention mentions={o.mentions} repli="site" />
               <BoutonEnvoi className="qp-btn qp-btn--solid !px-5 !py-2 sm:col-span-2">
                 Enregistrer
               </BoutonEnvoi>
@@ -385,6 +399,7 @@ export function PanneauSeance({
                   className={champ}
                 />
               </label>
+              <ChoixMention mentions={o.mentions} repli="creneau" />
               <BoutonEnvoi className="qp-btn qp-btn--solid !px-5 !py-2 sm:col-span-2">
                 Appliquer à cette semaine
               </BoutonEnvoi>
@@ -461,6 +476,7 @@ export function PanneauAjout({
           <span className={etiquette}>Description</span>
           <textarea name="description" rows={2} className={champ} />
         </label>
+        <ChoixMention repli="site" />
         <BoutonEnvoi className="qp-btn qp-btn--solid !px-5 !py-2 sm:col-span-2">Ajouter</BoutonEnvoi>
       </form>
     </section>

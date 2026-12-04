@@ -8,6 +8,8 @@ import { scheduleOverrides, scheduleSlots } from "@/lib/db/schema";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isCategoryId } from "@/lib/schedule/categories";
 import { nbPhotosDeLException, supprimerFichesDeLException } from "@/lib/schedule/reports";
+import { enregistrerMentions, memesMentions } from "@/lib/schedule/mentions";
+import { rolesMentionnables } from "@/lib/schedule/mentions-env";
 
 /**
  * Exceptions du planning : tout ce qui modifie UNE semaine sans toucher au
@@ -24,6 +26,18 @@ const HEURE = /^\d{2}:\d{2}$/;
 function revalider() {
   revalidatePath("/admin/emploi-du-temps");
   revalidatePath("/emploi-du-temps");
+}
+
+/**
+ * Qui prévenir, tel que le formulaire le dit (cases `mentions`).
+ *
+ * Seuls passent « tout le serveur » et les rôles de `DISCORD_ROLES_MENTIONNABLES` :
+ * une requête fabriquée à la main ne peut pas ouvrir une autre mention. Rien de
+ * coché donne `null`, c'est-à-dire « ne rien dire » (le choix du créneau, ou le
+ * réglage du site) — jamais « ne prévenir personne ».
+ */
+function mentionsDuFormulaire(formData: FormData): string | null {
+  return enregistrerMentions(formData.getAll("mentions").map(String), rolesMentionnables());
 }
 
 /**
@@ -88,6 +102,18 @@ export async function replaceOccurrence(formData: FormData): Promise<void> {
   };
   const cat = String(formData.get("category") ?? "").trim();
 
+  // Le formulaire montre le choix COURANT de la séance, qui est celui du créneau tant
+  // qu'aucune exception n'en pose un autre. Renvoyé tel quel, il figeait une COPIE dans
+  // l'exception : modifier le titre d'une semaine suffisait à décrocher cette séance
+  // du créneau, dont un changement ultérieur ne l'atteignait plus. Un choix identique
+  // à celui du créneau n'est donc pas enregistré : l'exception reste muette sur ce point.
+  const [creneau] = await db
+    .select({ mentions: scheduleSlots.mentions })
+    .from(scheduleSlots)
+    .where(eq(scheduleSlots.id, slotId))
+    .limit(1);
+  const choisi = mentionsDuFormulaire(formData);
+
   await effacerException(slotId, date);
   await db.insert(scheduleOverrides).values({
     slotId,
@@ -108,6 +134,8 @@ export async function replaceOccurrence(formData: FormData): Promise<void> {
     startTime: heure("startTime"),
     endTime: heure("endTime"),
     category: isCategoryId(cat) ? cat : null,
+    // Rien de coché, ou comme le créneau : le choix du créneau s'applique.
+    mentions: memesMentions(choisi, creneau?.mentions) ? null : choisi,
   });
   revalider();
 }
@@ -150,6 +178,7 @@ export async function addOccurrence(formData: FormData): Promise<void> {
     startTime,
     endTime: HEURE.test(fin) ? fin : null,
     category: isCategoryId(cat) ? cat : "autre",
+    mentions: mentionsDuFormulaire(formData),
   });
   revalider();
 
@@ -212,6 +241,7 @@ export async function updateExtra(formData: FormData): Promise<void> {
       startTime,
       endTime: HEURE.test(fin) ? fin : null,
       category: isCategoryId(cat) ? cat : "autre",
+      mentions: mentionsDuFormulaire(formData),
     })
     // `isNull(slotId)` n'est pas décoratif : il empêche qu'un identifiant
     // fabriqué à la main vienne réécrire l'exception d'un créneau récurrent.

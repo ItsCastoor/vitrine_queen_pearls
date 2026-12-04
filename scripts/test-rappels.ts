@@ -18,6 +18,19 @@ import {
   type MessageDiscord,
   type RappelDu,
 } from "@/lib/schedule/rappels";
+import {
+  LIBELLE_TOUT_LE_MONDE,
+  TOUT_LE_MONDE,
+  destinatairesDuCours,
+  enregistrerMentions,
+  libelleDestinataires,
+  libelleRoleRetire,
+  lireRolesMentionnables,
+  memesMentions,
+  mentionsCochees,
+  rolesRetires,
+  texteDeMention,
+} from "@/lib/schedule/mentions";
 import { maintenantIci } from "@/lib/dates";
 import { COULEUR_ACCENT } from "@/lib/discord/protocole";
 import { ajouterReactions, userAgent } from "@/lib/discord/reactions";
@@ -294,7 +307,7 @@ console.log("LE RAPPEL D'UNE SEANCE");
   check("@everyone est au-dessus de l'encadre, et seul", m.content === "@everyone", m.content ?? "(aucune)");
   check("et AUCUNE mention dans l'encadre, ou elle ne notifierait pas",
         !aplatir({ embeds: m.embeds }).includes("@everyone") && !aplatir({ embeds: m.embeds }).includes("<@&"));
-  check("un role reste possible", messageDuRappel(o, "2026-09-15", [], { destinataires: { role: ROLE } }).content === `<@&${ROLE}>`);
+  check("un role reste possible", messageDuRappel(o, "2026-09-15", [], { destinataires: { roles: [ROLE] } }).content === `<@&${ROLE}>`);
   check("sans destinataire : rien au-dessus de l'encadre", messageDuRappel(o, "2026-09-15").content === undefined);
   check("un seul encadre", m.embeds.length === 1);
 
@@ -372,7 +385,7 @@ console.log("LE RAPPEL D'UNE SEANCE");
   // notifier personne, et `content` ne porte toujours que la mention choisie.
   const piege = semaine([ov({ id: 14, description: "Venez nombreuses @everyone @here !" })]);
   const oPiege = piege.flatMap((j) => j.occurrences)[0];
-  const mPiege = messageDuRappel(oPiege, "2026-09-15", [], { destinataires: { role: ROLE } });
+  const mPiege = messageDuRappel(oPiege, "2026-09-15", [], { destinataires: { roles: [ROLE] } });
   check("un @everyone de la description reste dans l'encadre, et nulle part ailleurs",
         mPiege.content === `<@&${ROLE}>` &&
         mPiege.embeds[0].description?.includes("@everyone") === true);
@@ -388,22 +401,163 @@ console.log("QUI NOTIFIER");
   check("« everyone », « @everyone », « tous » : tout le serveur",
         ["everyone", "@everyone", "Tous", " EVERYONE "].every((v) => lireDestinataires(v) === "tous"));
   check("« aucune » : personne", lireDestinataires("aucune") === null && lireDestinataires("personne") === null);
-  check("un identifiant : ce role", JSON.stringify(lireDestinataires(ROLE)) === JSON.stringify({ role: ROLE }));
+  check("un identifiant : ce role", JSON.stringify(lireDestinataires(ROLE)) === JSON.stringify({ roles: [ROLE] }));
   check("une valeur illisible ne reveille PAS tout le serveur", lireDestinataires("petite etoile") === null && lireDestinataires("12") === null);
 
   check("@everyone : seul « everyone » est autorise, aucun role",
         JSON.stringify(mentionsAutorisees("tous")) === JSON.stringify({ parse: ["everyone"] }));
   check("un role : lui seul, et pas @everyone",
-        JSON.stringify(mentionsAutorisees({ role: ROLE })) === JSON.stringify({ parse: [], roles: [ROLE] }));
+        JSON.stringify(mentionsAutorisees({ roles: [ROLE] })) === JSON.stringify({ parse: [], roles: [ROLE] }));
   check("personne : rien n'est autorise", JSON.stringify(mentionsAutorisees(null)) === JSON.stringify({ parse: [] }));
 
   // Sans la permission, Discord poste quand meme et ne notifie personne : le message cree le dit.
   check("@everyone retenu", mentionRetenue("tous", { mention_everyone: true }));
   check("@everyone ignore (permission manquante) : detecte", !mentionRetenue("tous", { mention_everyone: false }));
-  check("role ignore (non mentionnable) : detecte", !mentionRetenue({ role: ROLE }, { mention_roles: [] }));
-  check("role retenu", mentionRetenue({ role: ROLE }, { mention_roles: [ROLE] }));
+  check("role ignore (non mentionnable) : detecte", !mentionRetenue({ roles: [ROLE] }, { mention_roles: [] }));
+  check("role retenu", mentionRetenue({ roles: [ROLE] }, { mention_roles: [ROLE] }));
   check("reponse illisible : on ne crie pas au loup", mentionRetenue("tous", null) && mentionRetenue("tous", {}));
   check("sans destinataire, rien a verifier", mentionRetenue(null, { mention_everyone: false }));
+}
+
+console.log("");
+console.log("QUI NOTIFIER : PLUSIEURS ROLES, ET LE CHOIX DE CHAQUE COURS");
+{
+  // Identifiants de TEST, inventes : aucun identifiant reel ne s'ecrit dans le code.
+  const A = "1500000000000000011";
+  const B = "1500000000000000012";
+  const C = "1500000000000000013";
+  const ROLES = lireRolesMentionnables(`Reines=${A}, Instructrices / instructeurs=${B}; Membres (queens)=${C}`);
+
+  check("la liste des roles se lit : noms et identifiants",
+        ROLES.length === 3 && ROLES[1].nom === "Instructrices / instructeurs" && ROLES[2].id === C,
+        JSON.stringify(ROLES));
+  check("une entree illisible est ignoree, pas fatale",
+        lireRolesMentionnables(`Sans id, Id trop court=12, =${A}, Bon=${B}`).map((r) => r.nom).join("|") === "Bon");
+  check("un identifiant en double n'est propose qu'une fois",
+        lireRolesMentionnables(`Un=${A},Deux=${A}`).length === 1);
+  check("liste absente ou vide : aucun role", lireRolesMentionnables(undefined).length === 0 && lireRolesMentionnables("").length === 0);
+  // Au-dela de 20 roles, on ne propose pas plus de cases qu'on ne sait en enregistrer.
+  const beaucoup = lireRolesMentionnables(
+    Array.from({ length: 25 }, (_, i) => `Role ${i + 1}=15000000000000001${String(i).padStart(2, "0")}`).join(","));
+  check("la liste proposee est plafonnee a 20 roles",
+        beaucoup.length === 20 && beaucoup[19].nom === "Role 20" &&
+        enregistrerMentions(beaucoup.map((r) => r.id), beaucoup)?.split(",").length === 20);
+
+  // Le reglage du SITE accepte maintenant plusieurs roles.
+  check("le reglage du site accepte plusieurs roles",
+        JSON.stringify(lireDestinataires(`${A},${B}`)) === JSON.stringify({ roles: [A, B] }));
+  check("« everyone » avec des roles vaut « everyone » : il les contient", lireDestinataires(`${A}, everyone`) === "tous");
+  check("un role bien ecrit et une faute de frappe : personne, pas tout le serveur",
+        lireDestinataires(`${A}, reines`) === null);
+  check("« aucune » melange a un role : personne", lireDestinataires(`aucune,${A}`) === null);
+  // Une valeur faite de separateurs n'est pas une valeur vide : illisible, donc personne.
+  check("des separateurs seuls ne reveillent PAS tout le serveur",
+        [",", " , ", ";", ",,;", " ; , "].every((v) => lireDestinataires(v) === null));
+  check("vide ou espaces : toujours tout le serveur (reglage absent)",
+        lireDestinataires("") === "tous" && lireDestinataires("   ") === "tous" && lireDestinataires(null) === "tous");
+
+  // Le message.
+  check("plusieurs roles : une mention chacun, dans `content`",
+        texteDeMention({ roles: [A, B] }) === `<@&${A}> <@&${B}>`);
+  check("et tous autorises, aucun @everyone",
+        JSON.stringify(mentionsAutorisees({ roles: [A, B] })) === JSON.stringify({ parse: [], roles: [A, B] }));
+  check("un role manquant dans la reponse de Discord est detecte",
+        !mentionRetenue({ roles: [A, B] }, { mention_roles: [A] }));
+  check("tous presents : retenu", mentionRetenue({ roles: [A, B] }, { mention_roles: [B, A] }));
+
+  // Enregistrer le choix d'un cours.
+  check("on enregistre les roles COCHES, dans l'ordre de la liste, pas celui du navigateur",
+        enregistrerMentions([C, A], ROLES) === `${A},${C}`);
+  check("« tout le monde » est seul : il contient tous les roles",
+        enregistrerMentions([TOUT_LE_MONDE, A, B], ROLES) === TOUT_LE_MONDE);
+  check("rien de coche : null, c'est-a-dire « ne rien dire »", enregistrerMentions([], ROLES) === null);
+  check("n'importe quel texte est ecarte, seuls les identifiants bien formes restent",
+        enregistrerMentions(["here", "@role", "", "12", "abc"], ROLES) === null);
+
+  // LE PIEGE QUE LA RELECTURE A TROUVE : un role retire de la liste disparaissait du
+  // formulaire, et le premier enregistrement venu ecrivait « rien de coche » — donc le
+  // reglage du site, @everyone par defaut — pour un cours qui ne prevenait personne.
+  const RETIRE = "1599999999999999999";
+  const ROLES_SANS_B = ROLES.filter((r) => r.id !== B);
+  check("un role retire de la liste reste enregistre : il est garde, apres ceux de la liste",
+        enregistrerMentions([B, A], ROLES_SANS_B) === `${A},${B}`);
+  check("le formulaire le montre : c'est un role retire",
+        rolesRetires(`${A},${B}`, ROLES_SANS_B).join("|") === B && rolesRetires(`${A},${B}`, ROLES).length === 0);
+  check("et son libelle le dit sans afficher l'identifiant entier",
+        libelleRoleRetire(B).includes("retiré") && libelleRoleRetire(B).includes(B.slice(-4)) && !libelleRoleRetire(B).includes(B));
+  // Aller-retour complet : afficher, ne rien toucher, enregistrer, envoyer.
+  const stocke = B;
+  const reaffiche = [...mentionsCochees(stocke)];            // le formulaire coche la case du role retire
+  const reenregistre = enregistrerMentions(reaffiche, ROLES_SANS_B);
+  check("reenregistrer sans rien toucher ne change rien", reenregistre === stocke, String(reenregistre));
+  check("et le cours reste SILENCIEUX : jamais retombe sur le reglage du site",
+        destinatairesDuCours(reenregistre, "tous", ROLES_SANS_B) === null);
+  check("meme avec une liste de roles momentanement vide au moment d'enregistrer",
+        enregistrerMentions(mentionsCochees(`${A},${B}`), []) === `${A},${B}`);
+  check("decocher la case du role retire le retire pour de bon",
+        enregistrerMentions([], ROLES_SANS_B) === null);
+  check("un identifiant fabrique est garde mais NE NOTIFIE PERSONNE : la porte, c'est l'envoi",
+        enregistrerMentions([A, RETIRE], ROLES) === `${A},${RETIRE}` &&
+        JSON.stringify(destinatairesDuCours(`${A},${RETIRE}`, "tous", ROLES)) === JSON.stringify({ roles: [A] }) &&
+        destinatairesDuCours(RETIRE, "tous", ROLES) === null);
+  check("deux choix se comparent sans ordre ni doublon",
+        memesMentions(`${B},${A}`, `${A},${B},${A}`) && memesMentions(null, "") && !memesMentions(A, B) && !memesMentions(A, null));
+  check("les cases se relisent : les jetons enregistres",
+        mentionsCochees(`${A},${C}`).join("|") === `${A}|${C}` && mentionsCochees(null).length === 0);
+
+  // Qui un cours prévient : le choix du cours, à défaut le réglage du site.
+  const SITE = "tous" as const;
+  check("un cours sans choix suit le reglage du site", destinatairesDuCours(null, SITE, ROLES) === "tous" &&
+        destinatairesDuCours("  ", SITE, ROLES) === "tous");
+  check("sans choix, un site « personne » reste silencieux", destinatairesDuCours(null, null, ROLES) === null);
+  check("un cours reglé sur des roles previent ces roles, pas le serveur",
+        JSON.stringify(destinatairesDuCours(`${A},${B}`, SITE, ROLES)) === JSON.stringify({ roles: [A, B] }));
+  check("un cours reglé sur « tout le monde » l'emporte meme sur un site silencieux",
+        destinatairesDuCours(TOUT_LE_MONDE, null, ROLES) === "tous");
+  check("un role retire de la liste n'est plus mentionne",
+        JSON.stringify(destinatairesDuCours(`${A},${B}`, SITE, ROLES.filter((r) => r.id !== B))) === JSON.stringify({ roles: [A] }));
+  check("et si plus aucun role du cours n'est dans la liste : PERSONNE, jamais le reglage du site",
+        destinatairesDuCours(B, SITE, ROLES.filter((r) => r.id !== B)) === null);
+  check("une liste absente du serveur ne laisse passer que « tout le monde »",
+        destinatairesDuCours(A, SITE, []) === null && destinatairesDuCours(TOUT_LE_MONDE, null, []) === "tous");
+
+  // L'ecran de l'admin.
+  check("le libelle dit qui est prevenu", libelleDestinataires("tous", ROLES).includes("@everyone") &&
+        libelleDestinataires(null, ROLES) === "personne" &&
+        libelleDestinataires({ roles: [A, C] }, ROLES) === "Reines, Membres (queens)");
+  check("un role hors liste se dit (c'est le cas du reglage du site), sans afficher l'identifiant entier",
+        libelleDestinataires({ roles: ["1599999999999999999"] }, ROLES) === "un rôle hors liste (…9999)");
+  check("la case « tout le monde » a son libelle", LIBELLE_TOUT_LE_MONDE.includes("@everyone"));
+
+  // Resolution : l'exception l'emporte sur le creneau, qui l'emporte sur le site.
+  const semaineMentions = resolveWeek("2026-09-14", [
+    { id: 1, title: "Dressage", description: null, dayOfWeek: 2, startTime: "21:00", endTime: null, category: "dressage",
+      intervalWeeks: 1, anchorDate: null, startsOn: null, endsOn: null, isActive: true, mentions: `${A},${B}` },
+    { id: 2, title: "Cross", description: null, dayOfWeek: 3, startTime: "21:00", endTime: null, category: "saut",
+      intervalWeeks: 1, anchorDate: null, startsOn: null, endsOn: null, isActive: true, mentions: null },
+  ], [
+    ov({ id: 10, slotId: 1, date: "2026-09-15", action: "replace", title: null, description: null, startTime: null, endTime: null, category: null, mentions: C }),
+    ov({ id: 11, slotId: 2, date: "2026-09-16", action: "replace", title: "Cross exceptionnel", description: null, startTime: null, endTime: null, category: null, mentions: null }),
+    ov({ id: 12, date: "2026-09-17", action: "add", title: "Balade", mentions: TOUT_LE_MONDE }),
+  ]);
+  const occ = (cle: string) => semaineMentions.flatMap((j) => j.occurrences).find((o) => o.key === cle);
+  check("une exception qui choisit l'emporte sur le creneau", occ("slot-1-2026-09-15")?.mentions === C);
+  check("une exception sans choix reprend celui du creneau (ici, aucun)", occ("slot-2-2026-09-16")?.mentions === null);
+  const sansException = resolveWeek("2026-09-21", [
+    { id: 1, title: "Dressage", description: null, dayOfWeek: 2, startTime: "21:00", endTime: null, category: "dressage",
+      intervalWeeks: 1, anchorDate: null, startsOn: null, endsOn: null, isActive: true, mentions: `${A},${B}` },
+  ], []);
+  check("sans exception, la seance suit le choix de son creneau",
+        sansException.flatMap((j) => j.occurrences)[0]?.mentions === `${A},${B}`);
+  check("une exception qui reprend (null) laisse celui du creneau",
+        resolveWeek("2026-09-14", [
+          { id: 1, title: "Dressage", description: null, dayOfWeek: 2, startTime: "21:00", endTime: null, category: "dressage",
+            intervalWeeks: 1, anchorDate: null, startsOn: null, endsOn: null, isActive: true, mentions: A },
+        ], [ov({ id: 20, slotId: 1, date: "2026-09-15", action: "replace", title: "Autre", description: null, startTime: null, endTime: null, category: null, mentions: null })])
+          .flatMap((j) => j.occurrences)[0]?.mentions === A);
+  check("une activite ponctuelle porte son propre choix", occ("extra-12")?.mentions === TOUT_LE_MONDE);
+  check("une activite ponctuelle sans choix : null, donc le reglage du site",
+        semaine([ov({ id: 30 })]).flatMap((j) => j.occurrences)[0]?.mentions === null);
 }
 
 console.log("");

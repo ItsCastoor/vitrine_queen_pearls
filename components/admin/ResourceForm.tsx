@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import type { FieldDef } from "@/lib/admin/registry";
 import { SCHEDULE_DAYS, parseSchedule } from "@/lib/partnership/schedule";
+import { mentionsCochees } from "@/lib/schedule/mentions";
 import { ImageField } from "./ImageField";
 
 function toDateTimeLocal(value: unknown): string {
@@ -127,6 +128,39 @@ export function ResourceForm({
       {fields.map((f) => {
         if (!isVisible(f)) return null;
         const v = values[f.name];
+
+        // Des cases qui portent toutes le même nom : le formulaire envoie celles qui sont
+        // cochées. Un groupe de cases est un fieldset, avec sa légende — pas un `label`
+        // orphelin — et l'aide lui est reliée.
+        if (f.type === "mentions") {
+          const cochees = mentionsCochees(v as string | null);
+          const aide = `${f.name}-aide`;
+          return (
+            <fieldset key={f.name} aria-describedby={f.help ? aide : undefined}>
+              <legend className="qp-overline mb-2 block">{f.label}</legend>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {f.options?.map((o) => (
+                  <label key={o.value} className="flex items-center gap-2 text-sm text-ink/80">
+                    <input
+                      name={f.name}
+                      type="checkbox"
+                      value={o.value}
+                      defaultChecked={cochees.includes(o.value)}
+                      className="h-4 w-4 accent-or"
+                    />
+                    {o.label}
+                  </label>
+                ))}
+              </div>
+              {f.help && (
+                <p id={aide} className="mt-1 text-xs text-greypearl">
+                  {f.help}
+                </p>
+              )}
+            </fieldset>
+          );
+        }
+
         return (
           <div key={f.name}>
             <label className="qp-overline mb-2 block">
@@ -205,6 +239,7 @@ export function ResourceForm({
             {f.type === "schedule" && (
               <ScheduleField name={f.name} defaultValue={v} />
             )}
+
 
             {f.type === "datetime" && (
               <input

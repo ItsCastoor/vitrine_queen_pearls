@@ -28,6 +28,8 @@ export interface SlotInput {
   startsOn: string | null;
   endsOn: string | null;
   isActive: boolean;
+  /** Qui prévenir dans Discord (voir `mentions.ts`). Vide = le réglage du site. */
+  mentions?: string | null;
 }
 
 export interface OverrideInput {
@@ -41,6 +43,8 @@ export interface OverrideInput {
   endTime: string | null;
   category: string | null;
   reason: string | null;
+  /** Qui prévenir ce jour-là. Vide = le choix du créneau (ou le réglage du site pour un ajout). */
+  mentions?: string | null;
 }
 
 export interface EventInput {
@@ -69,6 +73,8 @@ export interface Occurrence {
   reason: string | null;
   /** Vrai si une exception modifie cette occurrence. */
   modified: boolean;
+  /** Qui prévenir dans Discord, déjà résolu (exception, puis créneau). Vide = le réglage du site. */
+  mentions?: string | null;
 }
 
 export interface DaySchedule {
@@ -243,6 +249,7 @@ export function resolveWeek(
         cancelled: ex?.action === "cancel",
         reason: ex?.reason ?? null,
         modified: ex?.action === "replace",
+        mentions: ex?.mentions ?? slot.mentions ?? null,
       });
     }
 
@@ -263,6 +270,7 @@ export function resolveWeek(
         cancelled: false,
         reason: null,
         modified: false,
+        mentions: a.mentions ?? null,
       });
     }
 
@@ -282,6 +290,7 @@ export function resolveWeek(
         cancelled: false,
         reason: null,
         modified: false,
+        mentions: null,
       });
     }
 

@@ -18,6 +18,8 @@ import { requirePermission, type ModuleKey } from "@/lib/auth/permissions";
 import { recalerPresencesEvenement } from "@/lib/presences/queries";
 import { jourDeLEvenement } from "@/lib/schedule/core";
 import { enregistrerOrdre, prochainRang, ressourceOrdonnable, type ResultatOrdre } from "@/lib/admin/ordre";
+import { enregistrerMentions } from "@/lib/schedule/mentions";
+import { rolesMentionnables } from "@/lib/schedule/mentions-env";
 
 function coerceField(field: FieldDef, formData: FormData): unknown {
   const raw = formData.get(field.name);
@@ -39,6 +41,10 @@ function coerceField(field: FieldDef, formData: FormData): unknown {
       if (!estDateISO(raw)) throw new Error(`Date illisible pour « ${field.label} ».`);
       return raw;
     }
+    // Les cases « qui prévenir » : seuls passent « tout le serveur » et les rôles de la
+    // liste du serveur. Rien de coché vaut null, c'est-à-dire « ne rien dire ».
+    case "mentions":
+      return enregistrerMentions(formData.getAll(field.name).map(String), rolesMentionnables());
     case "datetime": {
       if (!raw) return null;
       const d = new Date(String(raw));

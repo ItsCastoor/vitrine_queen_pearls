@@ -9,7 +9,7 @@ import {
   annuleesDuJour,
   cleDEnvoi,
   cleDuJour,
-  lireDestinataires,
+  destinatairesDuCours,
   mentionRetenue,
   mentionsAutorisees,
   messageAucuneSeance,
@@ -21,6 +21,8 @@ import {
   type PresentPourRappel,
   type TypeRappel,
 } from "@/lib/schedule/rappels";
+import { texteDeMention } from "@/lib/schedule/mentions";
+import { destinatairesParDefaut, rolesMentionnables } from "@/lib/schedule/mentions-env";
 import { presencesPour } from "@/lib/presences/queries";
 import { nomsDesFiches } from "@/lib/discord/depot-presences";
 import { estIdDiscord } from "@/lib/discord/ids";
@@ -168,8 +170,10 @@ async function traiter(request: Request) {
       { status: 503 },
     );
   }
-  // Qui notifier : @everyone par défaut (choix du club), voir `lireDestinataires`.
-  const destinataires = lireDestinataires(process.env.DISCORD_MENTION_RAPPEL);
+  // Qui notifier : le choix de CHAQUE cours (créneau ou exception), à défaut le réglage
+  // du site — @everyone s'il est vide (choix du club). Voir `destinatairesDuCours`.
+  const parDefaut = destinatairesParDefaut();
+  const roles = rolesMentionnables();
   // Le salon du panneau des présences est déjà configuré pour le bot (sous son
   // nom historique) : on le cite, on ne le redemande pas. Illisible, il serait
   // rendu « <#bidon> » en clair : on retombe sur le nom du salon, en mots.
@@ -266,6 +270,8 @@ async function traiter(request: Request) {
   const rapport: {
     cle: string;
     titre: string;
+    /** Qui est mentionné, en clair (`@everyone`, `<@&…>`), ou null : personne. */
+    mention?: string | null;
     etat: string;
     detail?: string;
     message?: MessageDiscord;
@@ -274,6 +280,12 @@ async function traiter(request: Request) {
 
   for (const rappel of dus) {
     const { cle, kind, occurrence } = rappel;
+
+    // Un cours dit lui-même qui il prévient ; un événement du site, qui n'a pas ce
+    // choix, retombe sur le réglage du site.
+    const destinataires = occurrence
+      ? destinatairesDuCours(occurrence.mentions, parDefaut, roles)
+      : null;
 
     const message = occurrence
       ? messageDuRappel(occurrence, ici.date, presentsParCle.get(cle) ?? [], {
@@ -295,11 +307,14 @@ async function traiter(request: Request) {
     // On ne notifie personne pour annoncer qu'il ne se passe rien : le faire
     // chaque soir apprendrait à couper les notifications du salon, et ferait
     // taire du même coup les rappels qui comptent.
-    const aNotifier = occurrence ? destinataires : null;
+    const aNotifier = destinataires;
     const titre = occurrence ? occurrence.title : `Rien le ${rappel.date}`;
+    // Qui sera mentionné, en clair : un cours réglé sur un rôle retiré de la liste ne
+    // prévient personne, et c'est ici qu'on le voit, pas dans le salon.
+    const mention = texteDeMention(aNotifier) ?? null;
 
     if (essaiABlanc) {
-      rapport.push({ cle, titre, etat: "essai", message });
+      rapport.push({ cle, titre, mention, etat: "essai", message });
       continue;
     }
 
@@ -346,6 +361,7 @@ async function traiter(request: Request) {
         rapport.push({
           cle,
           titre,
+          mention,
           etat: "envoye-sans-mention",
           detail: "Accorder au bot la permission « Mentionner @everyone, @here et tous les rôles » dans le salon des rappels.",
         });
@@ -360,6 +376,7 @@ async function traiter(request: Request) {
         rapport.push({
           cle,
           titre,
+          mention,
           etat: "envoye-sans-encadre",
           detail:
             "Accorder au bot la permission « Intégrer des liens » dans le salon des rappels." +
@@ -368,7 +385,7 @@ async function traiter(request: Request) {
               : ""),
         });
       } else {
-        rapport.push({ cle, titre, etat: "envoye" });
+        rapport.push({ cle, titre, mention, etat: "envoye" });
       }
     } catch (err) {
       // L'envoi a échoué : on rend la réservation, sinon ce rappel serait perdu

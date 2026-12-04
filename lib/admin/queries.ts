@@ -4,6 +4,14 @@ import { db } from "@/lib/db/client";
 import { getResource, type FieldDef } from "@/lib/admin/registry";
 import { triOrdonne } from "@/lib/admin/ordre";
 import { comptesConnus } from "@/lib/membre/fiches";
+import {
+  LIBELLE_TOUT_LE_MONDE,
+  TOUT_LE_MONDE,
+  libelleDestinataires,
+  libelleRoleRetire,
+  rolesRetires,
+} from "@/lib/schedule/mentions";
+import { destinatairesParDefaut, rolesMentionnables } from "@/lib/schedule/mentions-env";
 import { nombrePropositionsEnAttente } from "@/lib/membre/queries";
 import {
   guestbookEntries,
@@ -168,6 +176,30 @@ export async function resolveDynamicFields(
 
   return fields.map((f) => {
     if (!f.dynamicOptions) return f;
+    if (f.dynamicOptions === "roles-mentionnables") {
+      const roles = rolesMentionnables();
+      // Un rôle enregistré mais retiré de la liste reste proposé, coché : le cacher ferait
+      // enregistrer « rien de coché » au premier enregistrement venu, donc retomber sur le
+      // réglage du site (@everyone par défaut) pour un cours qui ne prévenait personne.
+      const retires = rolesRetires(valeurs?.[f.name] as string | null | undefined, roles);
+      return {
+        ...f,
+        options: [
+          { value: TOUT_LE_MONDE, label: LIBELLE_TOUT_LE_MONDE },
+          ...roles.map((r) => ({ value: r.id, label: r.nom })),
+          ...retires.map((id) => ({ value: id, label: libelleRoleRetire(id) })),
+        ],
+        help: [
+          f.help,
+          `Rien de coché : le réglage du site, c'est-à-dire ${libelleDestinataires(destinatairesParDefaut(), roles)}.`,
+          roles.length === 0
+            ? "Aucun rôle n'est proposé : la liste se règle dans DISCORD_ROLES_MENTIONNABLES, côté serveur."
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
+    }
     const options = f.dynamicOptions === "partners" ? [...partnerOptions] : [...comptesOptions];
     const actuel = valeurs?.[f.name];
     if (actuel != null && actuel !== "" && !options.some((o) => o.value === String(actuel))) {

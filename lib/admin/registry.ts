@@ -27,6 +27,7 @@ export type FieldType =
   | "image"
   | "select"
   | "schedule"
+  | "mentions"
   | "role-fields";
 
 export interface FieldDef {
@@ -42,7 +43,7 @@ export interface FieldDef {
   /** Champ d'interface non persisté en base (ex. coche de bascule). */
   virtual?: boolean;
   /** Remplit dynamiquement les options depuis la base au rendu. */
-  dynamicOptions?: "partners" | "comptes-discord";
+  dynamicOptions?: "partners" | "comptes-discord" | "roles-mentionnables";
 }
 
 export interface ResourceDef {
@@ -171,6 +172,13 @@ export const RESOURCES: Record<string, ResourceDef> = {
         help: "Détermine la couleur de la carte dans le calendrier.",
       },
       { name: "description", label: "Description", type: "textarea" },
+      {
+        name: "mentions",
+        label: "Qui prévenir à 18 h",
+        type: "mentions",
+        dynamicOptions: "roles-mentionnables",
+        help: "Le rappel Discord mentionne les rôles cochés. Une séance précise peut en choisir d'autres, depuis l'emploi du temps.",
+      },
       {
         name: "intervalWeeks",
         label: "Répétition",
