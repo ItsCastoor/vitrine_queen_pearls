@@ -30,6 +30,7 @@
     "test:espace": "tsx scripts/test-espace-membre.ts",
     "test:fiches": "tsx scripts/test-fiches-discord.ts",
     "discord:commands": "tsx scripts/register-discord-commands.ts",
+    "rappels:appeler": "tsx scripts/appeler-rappels.ts",
     "db:setup-planning": "tsx scripts/setup-staff-section.ts && tsx scripts/setup-staff-discord.ts && tsx scripts/setup-presences.ts && tsx scripts/setup-schedule.ts && tsx scripts/setup-reports.ts && tsx scripts/setup-reminders.ts && tsx scripts/setup-espace-membre.ts && tsx scripts/sync-permissions.ts"
   },
   "dependencies": {

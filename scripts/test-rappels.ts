@@ -31,6 +31,7 @@ import {
   rolesRetires,
   texteDeMention,
 } from "@/lib/schedule/mentions";
+import { verdictDuPassage } from "@/lib/schedule/passage";
 import { maintenantIci } from "@/lib/dates";
 import { COULEUR_ACCENT } from "@/lib/discord/protocole";
 import { ajouterReactions, userAgent } from "@/lib/discord/reactions";
@@ -810,6 +811,46 @@ async function reactions() {
     check("un echec au milieu n'arrete pas les suivantes",
           r.ajoutees.join("") === "✅❓" && r.echecs.map((e) => e.emoji).join("") === "❌");
   }
+}
+
+{
+  // Le verdict d'un passage de la tâche planifiée : la route répond 200 même quand un
+  // envoi a échoué, c'est donc ici que l'échec doit se voir.
+  const ligne = (etat: string, extra: Record<string, unknown> = {}) => ({
+    cle: "slot-1-2026-09-15", titre: "Dressage", mention: "@everyone", etat, ...extra,
+  });
+  const passage = (rapport: unknown[], extra: Record<string, unknown> = {}) =>
+    verdictDuPassage(200, { dus: rapport.length, envoyes: 0, essai: false, rapport, ...extra });
+
+  check("passage : rien a rappeler n'est pas un echec",
+        !verdictDuPassage(200, { dus: 0, envoyes: 0, essai: false }).echec);
+  check("passage : un rappel envoye n'est pas un echec", !passage([ligne("envoye")]).echec);
+  check("passage : deja reserve (un autre passage l'a pris) n'est pas un echec",
+        !passage([ligne("deja-reserve")]).echec);
+  check("passage : l'essai a blanc n'est pas un echec", !passage([ligne("essai")], { essai: true }).echec);
+  for (const etat of ["echec", "echec-reservation", "envoye-sans-encadre", "envoye-sans-mention"]) {
+    check(`passage : « ${etat} » rend le passage rouge`, passage([ligne(etat)]).echec);
+  }
+  check("passage : un seul echec parmi des succes suffit",
+        passage([ligne("envoye"), ligne("echec", { detail: "Discord a répondu 403" })]).echec);
+  check("passage : le detail de l'echec est ecrit dans le journal",
+        passage([ligne("echec", { detail: "Discord a répondu 403" })]).lignes.some((l) => l.includes("403")));
+  check("passage : des reactions non posees rendent le passage rouge",
+        passage([ligne("envoye", { reactions: { ajoutees: [], echecs: [{ emoji: "✅", raison: "403" }] } })]).echec);
+  check("passage : des reactions toutes posees ne le rendent pas rouge",
+        !passage([ligne("envoye", { reactions: { ajoutees: ["✅"], echecs: [] } })]).echec);
+  check("passage : la mention est ecrite en clair, « personne » sinon",
+        passage([ligne("envoye", { mention: null })]).lignes.some((l) => l.includes("mention : personne")));
+
+  check("passage : 401 est un echec qui nomme le secret",
+        verdictDuPassage(401, { erreur: "Non autorisé." }).echec &&
+          verdictDuPassage(401, { erreur: "Non autorisé." }).lignes[0].includes("CRON_SECRET"));
+  check("passage : 503 est un echec, et dit que rien n'a ete poste",
+        verdictDuPassage(503, { erreur: "Emploi du temps illisible." }).echec &&
+          verdictDuPassage(503, { erreur: "Emploi du temps illisible." }).lignes[0].includes("rien n'a été posté"));
+  check("passage : 500 sans corps lisible est un echec", verdictDuPassage(500, null).echec);
+  check("passage : un 200 qui n'est pas le rapport (page d'un autre service) est un echec",
+        verdictDuPassage(200, null).echec && verdictDuPassage(200, { ok: true }).echec);
 }
 
 reactions().then(() => {

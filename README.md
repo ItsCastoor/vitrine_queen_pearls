@@ -180,6 +180,7 @@ Ouvrir [http://localhost:3000](http://localhost:3000) pour la vitrine, [http://l
 | `npm run db:sync-permissions` | Accorde les nouveaux modules au Superadmin (inclus dans `db:setup-planning`) |
 | `npm run db:clean-reports` | Supprime les fiches de séance sans photo (`-- --verifier` : contrôle seul) |
 | `npm run discord:commands` | Déclare les commandes du bot (remplace celles du serveur) |
+| `npm run rappels:appeler` | Un passage de la tâche des rappels (`-- --blanc` : à blanc) — sort en erreur si un rappel n'est pas vraiment parti |
 | `npm run test:schedule` · `test:presences` · `test:discord` · `test:rappels` · `test:espace` · `test:fiches` · `test:ordre` | Tests purs, sans base ni Discord |
 
 ---
@@ -395,6 +396,17 @@ l'heure d'hiver. Et `0 16,17 * * *` dans une tâche déjà réglée sur Paris ne
 ```bash
 curl -fsS -X POST -H "x-cron-secret: LE_SECRET" https://<domaine>/api/cron/rappels
 ```
+
+**Quand le planificateur ne lance que `npm`, `node`, `npx` ou `php`** (le panneau d'hébergement),
+la commande de la tâche est `npm run rappels:appeler` : elle lit `CRON_SECRET` et l'adresse du site
+(`SITE_URL`, à défaut `NEXT_PUBLIC_SITE_URL`) dans l'environnement du site, appelle la route en
+POST sans suivre de redirection, et **sort en erreur** quand le rapport dit qu'un rappel n'est pas
+vraiment parti (`echec`, `echec-reservation`, `envoye-sans-encadre`, `envoye-sans-mention`,
+réactions non posées), ou sur un 401, un 503 ou une réponse qui n'est pas celle de la route.
+C'est ce qui rend l'échec visible dans le planificateur, alors que la route, elle, répond 200.
+Rien à faire sortir en erreur : « aucun rappel dû » (le cas normal presque tout le temps) et
+« déjà réservé » (un autre passage a posté). `npm run rappels:appeler -- --blanc` fait l'essai à
+blanc et imprime le message exact.
 
 Appeler l'adresse **finale** en HTTPS : `curl` sans `-L` ne suit pas une redirection et la
 tâche « réussit » sans avoir appelé la route. Si l'hébergeur ne sait faire que « récupérer
