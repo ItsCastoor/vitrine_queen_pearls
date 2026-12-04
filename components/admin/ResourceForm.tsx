@@ -23,7 +23,7 @@ function toDateTimeLocal(value: unknown): string {
  */
 function toDateLocal(value: unknown): string {
   if (!value) return "";
-  if (typeof value === "string" && /^d{4}-d{2}-d{2}/.test(value)) return value.slice(0, 10);
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
   const d = new Date(value as string);
   if (Number.isNaN(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");

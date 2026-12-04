@@ -521,7 +521,7 @@ console.log("\nFICHE : ARRIVEE, ESSAI ET DEPART A L'ENREGISTREMENT");
     // se pose à l'activation (appliquerSuiviDeLaFiche), jamais à l'acceptation.
     const insertion = source.slice(source.indexOf("db.insert(staff).values({"), source.indexOf("db.insert(staff).values({") + 700);
     check("l'acceptation d'une candidature crée une fiche inactive, sans arrivée",
-          insertion.includes("isActive: false") && !/arriveeLes*:/.test(insertion));
+          insertion.includes("isActive: false") && !/arriveeLe\s*:/.test(insertion));
   }
   const partie = enregistrer({ isActive: true, arriveeLe: null, depart: "quitte", departLe: null }, false);
   check("un depart force la fiche inactive, date du jour, et ne compte pas comme une activation",

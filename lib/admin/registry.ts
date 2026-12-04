@@ -264,7 +264,6 @@ export const RESOURCES: Record<string, ResourceDef> = {
         showIf: { field: "depart", value: DEPARTS.map((d) => d.id) },
         help: "Laissée vide : aujourd'hui.",
       },
-      { name: "sortOrder", label: "Ordre d'affichage", type: "number" },
       {
         name: "isActive",
         label: "Actif",

@@ -103,7 +103,9 @@ async function main() {
       const enc = String(existe[0].c);
       if (!enc.startsWith("utf8mb4")) {
         manque++;
-        console.log(`✘ ${nom} existe, mais en ${enc} : lancer npm run db:setup-utf8mb4.`);
+        // Sortie non nulle : la chaîne `db:setup-planning` s'arrête ici plutôt que de laisser croire à un succès.
+        process.exitCode = 1;
+        console.log(`✘ ${nom} existe, mais en ${enc} : la convertir (ALTER TABLE ${nom} CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci), puis relancer.`);
       } else {
         console.log(`• ${nom} déjà présente (${enc}).`);
       }

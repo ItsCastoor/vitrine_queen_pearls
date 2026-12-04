@@ -283,7 +283,7 @@ console.log("LES JOURNEES VIDES");
 console.log("");
 console.log("LE RAPPEL D'UNE SEANCE");
 {
-  const ROLE = "1547249096698503310";
+  const ROLE = "1500000000000000010";
   const SALON = "1548023695648366692";
   const o = mardi.flatMap((j) => j.occurrences)[0];
 
@@ -383,7 +383,7 @@ console.log("LE RAPPEL D'UNE SEANCE");
 console.log("");
 console.log("QUI NOTIFIER");
 {
-  const ROLE = "1547249096698503310";
+  const ROLE = "1500000000000000010";
   check("reglage absent : tout le serveur (choix du club)", lireDestinataires(undefined) === "tous" && lireDestinataires("") === "tous");
   check("« everyone », « @everyone », « tous » : tout le serveur",
         ["everyone", "@everyone", "Tous", " EVERYONE "].every((v) => lireDestinataires(v) === "tous"));

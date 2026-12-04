@@ -81,6 +81,9 @@ export async function setApplicationStatus(
           name: app.pseudo,
           role: roleLabel,
           description,
+          // Une candidature d'instructrice donne une fiche du staff (grande carte), comme le
+          // classement des fiches existantes : tout ce qui n'est pas « Membre » est du staff.
+          isStaff: app.type === "staff",
           isActive: false, // brouillon — en attente de validation pour publication
           // En fin de liste : au rang 0 par défaut, la fiche passerait devant toutes celles qu'on a ordonnées.
           sortOrder: await prochainRang(staff),

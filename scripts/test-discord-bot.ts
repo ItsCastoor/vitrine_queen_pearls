@@ -38,8 +38,8 @@ const check = (label: string, ok: boolean, detail = "") => {
   if (!ok) ko++;
 };
 
-const ROLE_JOUEUR = "1547249096698503310";
-const ROLE_MODO = "1547249255016693800";
+const ROLE_JOUEUR = "1500000000000000010";
+const ROLE_MODO = "1500000000000000011";
 const ROLE_INTRUS = "1111111111111111111";
 const MOI = "123456789012345678";
 const AUTRE = "999999999999999999";
