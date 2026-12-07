@@ -279,7 +279,11 @@ est en dessous. Le minimum est la constante `PRESENCES_REQUISES` de `lib/presenc
   l'encadrement, et le rappel du soir qui liste les présences annoncées.
 - **Dans l'admin** (`/admin/presences`) : le tableau de suivi sur 8 semaines, les membres
   en essai, les deuxièmes chances, celles qui ont quitté ; la vue « Semaine » pour excuser
-  une semaine ou donner une deuxième chance ; la vue d'ensemble sur 12 semaines.
+  une semaine ou donner une deuxième chance ; la vue d'ensemble sur 12 semaines. Quand une
+  fiche entre dans le club (création avec « Actif » coché, ou activation d'un brouillon de
+  candidature), « Arrivée le » prend le jour même et « Période d'essai jusqu'au » une semaine
+  plus tard (sept jours, le jour d'arrivée compris) ; les deux restent modifiables, et vider
+  l'essai d'une fiche déjà active le valide.
 
 Le site, le bot et l'admin lisent **les mêmes règles** (`lib/presences/`, modules purs).
 

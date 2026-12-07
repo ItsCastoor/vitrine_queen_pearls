@@ -1,4 +1,4 @@
-import { estDepart } from "@/lib/presences/suivi";
+import { estDepart, finDEssaiParDefaut } from "@/lib/presences/suivi";
 
 /**
  * Les dates du suivi des présences sur une fiche (`lib/presences/suivi.ts`), à
@@ -17,6 +17,12 @@ import { estDepart } from "@/lib/presences/suivi";
  *   `setApplicationStatus` ni la création d'une fiche inactive ne posent d'arrivée.
  *   Une fiche déjà active dont on vide l'arrivée la garde vide (inconnue : aucune
  *   semaine n'est alors écartée).
+ * - À ce même moment (création active, ou activation), une fin d'essai vide vaut
+ *   l'arrivée + `DUREE_ESSAI_JOURS` − 1 jours (`finDEssaiParDefaut` : sept jours en comptant
+ *   celui de l'arrivée), pour qui que ce soit : staff compris. Sauf si cet essai serait déjà
+ *   fini (arrivée saisie ancienne). Une fiche
+ *   déjà active dont on vide l'essai le garde vide : c'est le geste de VALIDATION, et c'est
+ *   aussi comment on enregistre une fiche sans essai (la créer, puis vider la date).
  * - Un départ inconnu est ramené à « aucun ». Une fiche avec un départ est forcée
  *   INACTIVE — c'est ce qui la retire du site, de l'espace membre et des présences —
  *   et datée d'aujourd'hui si rien n'est saisi. Sans départ, pas de date de départ :
@@ -43,7 +49,17 @@ export function appliquerSuiviDeLaFiche(
   const active = values.isActive === true;
   const creeeActive = etaitActive === null && active;
   const activee = etaitActive === false && active;
-  if (values.arriveeLe == null && (creeeActive || activee)) values.arriveeLe = aujourdHui;
+  const entre = creeeActive || activee;
+  if (values.arriveeLe == null && entre) values.arriveeLe = aujourdHui;
+
+  // Une personne qui entre commence par un essai : sans fin saisie, il dure DUREE_ESSAI_JOURS
+  // à partir de son arrivée. Seulement s'il n'est pas déjà fini — une arrivée saisie à la main
+  // pour une membre de longue date (fiche reprise d'avant) ne doit pas lui coller un essai
+  // « terminé, à valider ou recaler ». Une fin d'essai saisie, même lointaine, est gardée.
+  if (entre && values.essaiJusquAu == null && typeof values.arriveeLe === "string") {
+    const fin = finDEssaiParDefaut(values.arriveeLe);
+    if (fin !== null && fin >= aujourdHui) values.essaiJusquAu = fin;
+  }
 
   const arrivee = values.arriveeLe;
   const finEssai = values.essaiJusquAu;

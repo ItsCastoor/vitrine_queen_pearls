@@ -30,7 +30,7 @@ import { TableauEssais } from "@/app/admin/(panel)/presences/PetitsTableaux";
 import { appliquerSuiviDeLaFiche } from "@/lib/admin/suivi-fiche";
 import { addDays } from "@/lib/dates";
 import { programmeDeLaSemaine, type Presence, type ProgrammeSemaine } from "@/lib/presences/core";
-import { suiviDesSemaines } from "@/lib/presences/suivi";
+import { DUREE_ESSAI_JOURS, enEssai, finDEssaiParDefaut, suiviDesSemaines } from "@/lib/presences/suivi";
 import type { FicheSuivi } from "@/lib/presences/suivi-queries";
 import type { Occurrence } from "@/lib/schedule/core";
 
@@ -535,6 +535,66 @@ console.log("\nFICHE : ARRIVEE, ESSAI ET DEPART A L'ENREGISTREMENT");
     refuse = true;
   }
   check("fin d'essai avant l'arrivee : refusee", refuse);
+
+  // Essai posé à l'entrée : une semaine, le jour d'arrivée compris.
+  check("la duree de l'essai est d'une semaine", DUREE_ESSAI_JOURS === 7);
+  check("finDEssaiParDefaut : 7 jours en comptant l'arrivee (30/10 -> 05/11)",
+        finDEssaiParDefaut("2026-10-30") === "2026-11-05" && finDEssaiParDefaut("2026-12-30") === "2027-01-05");
+  check("finDEssaiParDefaut : une date qui ne designe aucun jour, ou un essai hors calendrier : rien",
+        finDEssaiParDefaut("2026-02-31") === null && finDEssaiParDefaut("n'importe quoi") === null &&
+          finDEssaiParDefaut("9999-12-31") === null && finDEssaiParDefaut("9999-12-25") === "9999-12-31");
+  const entree = enregistrer({ isActive: true, arriveeLe: null, essaiJusquAu: null }, null);
+  check("creation active sans arrivee ni essai : essai jusqu'a l'arrivee + 6 jours",
+        entree.arriveeLe === JOUR && entree.essaiJusquAu === "2026-11-05", String(entree.essaiJusquAu));
+  check("... et c'est bien SEPT jours, le dernier inclus (en essai le 05/11, plus le 06/11)",
+        enEssai(entree.essaiJusquAu as string, "2026-11-05") && !enEssai(entree.essaiJusquAu as string, "2026-11-06") &&
+          (Date.parse(`${entree.essaiJusquAu}T00:00:00Z`) - Date.parse(`${entree.arriveeLe}T00:00:00Z`)) / 86_400_000 + 1 === DUREE_ESSAI_JOURS);
+  check("... la cle absente du formulaire vaut aussi « vide »",
+        enregistrer({ isActive: true }, null).essaiJusquAu === "2026-11-05");
+  check("... elle apparait dans les membres en essai du suivi, en cours",
+        (() => {
+          const f = fichesEnEssai([{ id: 1, nom: "Nouvelle", active: true, discordUserId: null, arriveeLe: entree.arriveeLe as string,
+            essaiJusquAu: entree.essaiJusquAu as string, depart: null, departLe: null }], JOUR);
+          return f.length === 1 && f[0].enCours;
+        })());
+  check("brouillon d'une candidature (inactif) active : meme essai",
+        enregistrer({ isActive: true, arriveeLe: null, essaiJusquAu: null }, false).essaiJusquAu === "2026-11-05");
+  check("une fiche staff entre comme les autres (aucune distinction)",
+        enregistrer({ isActive: true, isStaff: true, arriveeLe: null, essaiJusquAu: null }, null).essaiJusquAu === "2026-11-05");
+  check("arrivee saisie recente : l'essai part de CETTE arrivee",
+        enregistrer({ isActive: true, arriveeLe: "2026-10-28", essaiJusquAu: null }, null).essaiJusquAu === "2026-11-03");
+  check("arrivee saisie dans le futur : essai a sa suite",
+        enregistrer({ isActive: true, arriveeLe: "2026-11-02", essaiJusquAu: null }, null).essaiJusquAu === "2026-11-08");
+  check("arrivee saisie dont l'essai finit AUJOURD'HUI (24/10 -> 30/10) : pose",
+        enregistrer({ isActive: true, arriveeLe: "2026-10-24", essaiJusquAu: null }, null).essaiJusquAu === "2026-10-30");
+  check("arrivee saisie dont l'essai a fini la veille (23/10 -> 29/10) : pas d'essai « termine » colle d'office",
+        enregistrer({ isActive: true, arriveeLe: "2026-10-23", essaiJusquAu: null }, null).essaiJusquAu === null);
+  check("membre de longue date saisie avec son ancienne arrivee : aucun essai",
+        enregistrer({ isActive: true, arriveeLe: "2026-09-01", essaiJusquAu: null }, false).essaiJusquAu === null);
+  check("une fin d'essai saisie est gardee, plus longue ou plus courte",
+        enregistrer({ isActive: true, arriveeLe: null, essaiJusquAu: "2026-12-15" }, null).essaiJusquAu === "2026-12-15" &&
+          enregistrer({ isActive: true, arriveeLe: null, essaiJusquAu: "2026-10-31" }, false).essaiJusquAu === "2026-10-31");
+  check("fiche deja active dont on vide l'essai : reste vide (c'est la validation)",
+        enregistrer({ isActive: true, arriveeLe: "2026-10-28", essaiJusquAu: null }, true).essaiJusquAu === null);
+  check("fiche deja active sans arrivee ni essai : rien n'est invente",
+        (() => { const v = enregistrer({ isActive: true, arriveeLe: null, essaiJusquAu: null }, true); return v.arriveeLe === null && v.essaiJusquAu === null; })());
+  check("fiche inactive qui le reste, ou creee inactive : pas d'essai",
+        enregistrer({ isActive: false, arriveeLe: null, essaiJusquAu: null }, false).essaiJusquAu === null &&
+          enregistrer({ isActive: false, arriveeLe: null, essaiJusquAu: null }, null).essaiJusquAu === null);
+  check("creee avec un depart : pas d'essai",
+        enregistrer({ isActive: true, arriveeLe: null, essaiJusquAu: null, depart: "recalee" }, null).essaiJusquAu === null);
+  check("arrivee absurde (9999-12-31) : pas d'essai, et rien ne leve",
+        enregistrer({ isActive: true, arriveeLe: "9999-12-31", essaiJusquAu: null }, null).essaiJusquAu === null);
+  {
+    // Le garde-fou « essai avant l'arrivee » ne doit jamais se declencher sur l'essai pose d'office.
+    let leve = false;
+    try {
+      enregistrer({ isActive: true, arriveeLe: "2026-11-30", essaiJusquAu: null }, false);
+    } catch {
+      leve = true;
+    }
+    check("l'essai pose d'office ne heurte jamais « essai avant l'arrivee »", !leve);
+  }
 }
 
 console.log("");

@@ -12,7 +12,7 @@ import {
   recruitmentApplications,
   scheduleSlots,
 } from "@/lib/db/schema";
-import { DEPARTS } from "@/lib/presences/suivi";
+import { DEPARTS, DUREE_ESSAI_JOURS } from "@/lib/presences/suivi";
 import type { MySqlTable } from "drizzle-orm/mysql-core";
 
 export type FieldType =
@@ -253,7 +253,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
         name: "essaiJusquAu",
         label: "Période d'essai jusqu'au",
         type: "date",
-        help: "Facultatif. Le dernier jour de l'essai, inclus. Videz-la quand l'essai est validé ; s'il ne l'est pas, choisissez le départ « Recalée ».",
+        help: `Le dernier jour de l'essai, inclus. Laissée vide quand la fiche entre dans le club (création avec « Actif » coché, ou activation), elle prend l'arrivée + ${DUREE_ESSAI_JOURS - 1} jours : ${DUREE_ESSAI_JOURS} jours d'essai, le jour d'arrivée compris (pas d'essai posé si l'arrivée saisie est assez ancienne pour qu'il soit déjà fini). Pour une fiche sans essai, enregistrez-la puis videz la date. Videz-la aussi quand l'essai est validé ; s'il ne l'est pas, choisissez le départ « Recalée ».`,
       },
       {
         name: "depart",

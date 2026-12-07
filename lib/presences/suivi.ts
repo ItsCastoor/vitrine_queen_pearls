@@ -1,4 +1,4 @@
-import { mondayOf } from "@/lib/dates";
+import { addDays, estDateISO, mondayOf } from "@/lib/dates";
 import { PRESENCES_REQUISES, activitesRetireesDuPasse, comptesParSemaine, type Presence, type ProgrammeSemaine } from "./core";
 import type { Occurrence } from "@/lib/schedule/core";
 
@@ -113,6 +113,23 @@ export function issueDeuxiemeChance(lundi: string, aujourdHui: string, compte: n
 /** En période d'essai aujourd'hui ? (jusqu'au jour de fin inclus) */
 export function enEssai(essaiJusquAu: string | null | undefined, aujourdHui: string): boolean {
   return !!essaiJusquAu && aujourdHui <= essaiJusquAu;
+}
+
+/** L'essai d'une nouvelle venue : une semaine, le jour de son arrivée compris. */
+export const DUREE_ESSAI_JOURS = 7;
+
+/**
+ * Le dernier jour (INCLUS, comme `essaiJusquAu`) de l'essai d'une personne arrivée ce
+ * jour-là : arrivée le 30/10, essai jusqu'au 05/11 — sept jours en comptant le 30.
+ *
+ * `null` quand la date ne désigne aucun jour, ou quand l'essai déborderait du calendrier
+ * (« 9999-12-31 » + 6 jours s'écrit « +010000-01-06 », qu'aucune colonne `date` n'accepte) :
+ * mieux vaut ne pas poser d'essai que d'en écrire un que la base refuserait.
+ */
+export function finDEssaiParDefaut(arriveeLe: string): string | null {
+  if (!estDateISO(arriveeLe)) return null;
+  const fin = addDays(arriveeLe, DUREE_ESSAI_JOURS - 1);
+  return estDateISO(fin) ? fin : null;
 }
 
 /** Les départs possibles d'une fiche. Une fiche partie est désactivée (plus de connexion, plus sur le site). */

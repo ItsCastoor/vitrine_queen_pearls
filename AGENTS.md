@@ -220,6 +220,11 @@ Alias d'import : `@/*` (à configurer dans `tsconfig.json` si pas déjà fait).
 - **Essai** : listé tant que « Période d'essai jusqu'au » est posée sur une fiche active. Une fois terminé, l'essai le dit (« à valider (videz la date) ou recaler »). Sans date d'arrivée, ses présences ne se comptent pas (« ? ») : on n'invente pas de début. Le chargement est borné aux semaines où l'on peut s'annoncer.
 - **Fiche** (`appliquerSuiviDeLaFiche`, dans `lib/admin/suivi-fiche.ts`) :
   - à la création d'une fiche ACTIVE, ou quand une fiche inactive en base devient active, une arrivée vide vaut aujourd'hui (jour de Paris). **`setApplicationStatus` ne pose JAMAIS d'arrivée sur le brouillon d'une candidature acceptée** : la poser à l'acceptation la figeait avant l'activation, et la nouvelle membre s'affichait « ✗ N semaines sous le minimum » si on l'activait plus tard ;
+  - **au même moment, une fin d'essai vide vaut l'arrivée + `DUREE_ESSAI_JOURS` − 1 jours** (`finDEssaiParDefaut`, dans `lib/presences/suivi.ts`) : sept jours, le jour d'arrivée compris, le dernier inclus comme `essaiJusquAu` — décision du club (décembre 2026), pour toute fiche qui entre, staff compris. Pour changer la durée, c'est cette constante, et le texte d'aide du champ la lit ;
+    - elle part de l'arrivée EFFECTIVE (posée à aujourd'hui, ou saisie à la main), mais **n'est posée que si cet essai n'est pas déjà fini** : une arrivée saisie pour une membre de longue date ne lui colle pas un essai « terminé, à valider ou recaler » ;
+    - une fin d'essai saisie, longue ou courte, est gardée ;
+    - **elle ne se repose pas sur une fiche DÉJÀ ACTIVE** : vider la date est alors le geste de VALIDATION de l'essai, et c'est aussi comment on enregistre une fiche sans essai (la créer, puis vider la date). Aucun rattrapage des fiches actives déjà en base. Une fiche INACTIVE qui redevient active compte, elle, comme une entrée : réactivée avec une arrivée récente et un essai vide, elle en reçoit un (avec une arrivée ancienne, non) ;
+    - jamais sur une fiche qui reste ou naît inactive, ni sur une fiche avec un départ ;
   - un départ (`estDepart`, sinon nul) force la fiche INACTIVE et prend la date du jour si rien n'est saisi ;
   - sans départ, pas de date de départ ;
   - une fin d'essai antérieure à l'arrivée est refusée.
