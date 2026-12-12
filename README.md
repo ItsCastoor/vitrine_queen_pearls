@@ -128,7 +128,12 @@ n'amorce aucun programme : l'emploi du temps se saisit dans `/admin/emploi-du-te
 > « Équipe » retombe sur une liste vide. Lancer `db:setup-planning` **avant** de déployer
 > le code, ou **immédiatement après** si la base n'est joignable qu'après déploiement.
 > Les permissions étant figées dans le cookie de session à la connexion, **se reconnecter
-> à l'admin** pour voir « Emploi du temps » et « Présences ».
+> à l'admin** pour voir « Emploi du temps » et « Présences » (et « Dictionnaire »).
+>
+> **Niveaux et Dictionnaire.** `staff.niveau` est lue par l'espace membre à chaque requête : la
+> colonne doit exister **avant** le déploiement, sinon la connexion des membres échoue. Pour que
+> le bot ajuste aussi les rôles Discord : `DISCORD_ROLES_NIVEAUX` (voir `.env.example`), la
+> permission « Gérer les rôles », et le rôle du bot au-dessus des trois rôles de niveau.
 
 Les fiches existantes sont classées `staff` ou `membre` d'après leur grade (tout ce qui
 n'est pas « Membre » est du staff) ; ce classement se corrige ensuite fiche par fiche, avec
@@ -176,12 +181,13 @@ Ouvrir [http://localhost:3000](http://localhost:3000) pour la vitrine, [http://l
 | `npm run db:migrate`    | Applique les migrations SQL (prod)                   |
 | `npm run db:seed`       | Crée le compte admin initial                         |
 | `npm run db:setup-forms`| Crée la table des formulaires dynamiques             |
-| `npm run db:setup-planning` | Installe planning, présences, rappels, espace membre (additif, rejouable) |
+| `npm run db:setup-planning` | Installe planning, présences, rappels, espace membre, niveaux et Dictionnaire (additif, rejouable) |
+| `npm run db:setup-niveaux` | Seulement la colonne `staff.niveau` et la table `figures` (`-- --verifier` : contrôle seul) |
 | `npm run db:sync-permissions` | Accorde les nouveaux modules au Superadmin (inclus dans `db:setup-planning`) |
 | `npm run db:clean-reports` | Supprime les fiches de séance sans photo (`-- --verifier` : contrôle seul) |
 | `npm run discord:commands` | Déclare les commandes du bot (remplace celles du serveur) |
 | `npm run rappels:appeler` | Un passage de la tâche des rappels (`-- --blanc` : à blanc) — sort en erreur si un rappel n'est pas vraiment parti |
-| `npm run test:schedule` · `test:presences` · `test:discord` · `test:rappels` · `test:espace` · `test:fiches` · `test:ordre` | Tests purs, sans base ni Discord |
+| `npm run test:schedule` · `test:presences` · `test:discord` · `test:rappels` · `test:espace` · `test:fiches` · `test:niveaux` · `test:ordre` | Tests purs, sans base ni Discord |
 
 ---
 

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { exigerMembre } from "@/lib/membre/session";
+import { libelleDuNiveau, normaliserNiveau } from "@/lib/niveaux";
 import { OngletsEspace } from "@/components/espace/OngletsEspace";
 import { BoutonEnvoi } from "@/components/admin/BoutonEnvoi";
 import { seDeconnecter } from "../actions";
@@ -31,8 +32,13 @@ export default async function EspaceLayout({ children }: Readonly<{ children: Re
           <h1 className="qp-title mt-1 text-4xl text-ink">{m.nom}</h1>
           <p className="mt-1 text-sm text-mist">
             {m.grade} ·{" "}
+            {!m.estStaff && <>niveau {libelleDuNiveau(normaliserNiveau(m.niveau) ?? "debutant").toLowerCase()} · </>}
             <Link href={`/equipe/${m.ficheId}`} className="text-gold-light underline underline-offset-2 hover:text-gold-bright">
               mon profil public
+            </Link>{" "}
+            ·{" "}
+            <Link href="/dictionnaire" className="text-gold-light underline underline-offset-2 hover:text-gold-bright">
+              dictionnaire
             </Link>
           </p>
         </div>

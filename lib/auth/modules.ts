@@ -22,6 +22,7 @@ export const ALL_MODULES = [
   { key: "galerie-categories", label: "Galerie · Catégories" },
   { key: "galerie-items",      label: "Galerie · Médias" },
   { key: "tenues",             label: "Tenues" },
+  { key: "dictionnaire",       label: "Dictionnaire" },
   { key: "partenaires",        label: "Partenaires" },
   { key: "faq",                label: "FAQ" },
   { key: "hall-of-fame",       label: "Hall of Fame" },

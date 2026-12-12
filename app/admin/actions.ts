@@ -20,6 +20,9 @@ import { jourDeLEvenement } from "@/lib/schedule/core";
 import { enregistrerOrdre, prochainRang, ressourceOrdonnable, type ResultatOrdre } from "@/lib/admin/ordre";
 import { enregistrerMentions } from "@/lib/schedule/mentions";
 import { rolesMentionnables } from "@/lib/schedule/mentions-env";
+import { appliquerFigure } from "@/lib/dictionnaire/core";
+import { appliquerRoleDeNiveau, resynchroniserFiches, retirerRolesDe } from "@/lib/discord/niveaux-env";
+import { niveauASynchroniser, pireEtat, type EtatRoles } from "@/lib/discord/niveaux";
 
 function coerceField(field: FieldDef, formData: FormData): unknown {
   const raw = formData.get(field.name);
@@ -83,19 +86,28 @@ export async function saveResource(
 
   const values = buildValues(resource.fields, formData);
 
+  // Le compte Discord que la fiche portait AVANT : il perd ses rôles de niveau si le lien change.
+  let ancienCompte: string | null = null;
+  // Fiche modifiée mais introuvable (supprimée entre-temps) : la mise à jour ne touchera rien,
+  // et le bot ne doit pas poser un rôle à un compte qui n'a plus de fiche.
+  let ficheDisparue = false;
   if (resourceKey === "staff") {
     let etaitActive: boolean | null = null;
     if (idRaw !== null) {
       const [enBase] = await db
-        .select({ active: staff.isActive })
+        .select({ active: staff.isActive, compte: staff.discordUserId })
         .from(staff)
         .where(eq(staff.id, Number(idRaw)))
         .limit(1);
-      // Introuvable (supprimée entre-temps) : la mise à jour ne touchera rien, rien à déduire.
       etaitActive = enBase ? enBase.active : true;
+      ancienCompte = enBase?.compte ?? null;
+      ficheDisparue = !enBase;
     }
     appliquerSuiviDeLaFiche(values, etaitActive, aujourdHuiIci());
   }
+
+  // Une figure sans niveau ou avec un lien de vidéo illisible est refusée, en le disant.
+  if (resourceKey === "dictionnaire") appliquerFigure(values);
 
   // Champs obligatoires (hors cases à cocher) : refus clair plutôt qu'une erreur de la base.
   for (const field of resource.fields) {
@@ -190,8 +202,58 @@ export async function saveResource(
     await db.insert(table).values(values);
   }
 
+  if (resourceKey === "dictionnaire") revalidatePath("/dictionnaire");
+
+  // Le rôle Discord suit le niveau de la fiche — APRÈS l'enregistrement, et sans jamais le défaire :
+  // la fiche est écrite, un échec de Discord se dit (`?roles=<code>`) mais ne la retire pas.
+  //
+  // Toute fiche active, reliée et classée est resynchronisée À CHAQUE enregistrement, pas seulement
+  // quand le niveau change : c'est ce qui rend vrai « enregistrer de nouveau réessaie » après un
+  // échec (poser un rôle déjà porté, en retirer un absent : Discord répond 204 dans les deux cas).
+  // Sans réglage des rôles, la synchronisation rend `ignore` sans aucun appel réseau.
+  let avertissement = "";
+  if (resourceKey === "staff" && !ficheDisparue) {
+    const compte = typeof values.discordUserId === "string" ? values.discordUserId : null;
+    const niveau = niveauASynchroniser({ niveau: values.niveau as string | null, active: values.isActive === true, discordUserId: compte });
+    const etats: EtatRoles[] = [];
+    // Le lien a changé ou a été retiré : l'ancien compte perd ses rôles de niveau (une fiche reliée
+    // par erreur au compte de quelqu'un d'autre lui laisserait sinon son rôle indéfiniment).
+    if (ancienCompte && ancienCompte !== compte) etats.push((await retirerRolesDe(ancienCompte)).etat);
+    if (niveau) etats.push((await appliquerRoleDeNiveau(compte, niveau)).etat);
+    const pire = pireEtat(etats);
+    if (pire !== "ok" && pire !== "ignore") avertissement = `?roles=${pire}`;
+  }
+
   revalidatePath(`/admin/${resourceKey}`);
-  redirect(`/admin/${resourceKey}`);
+  redirect(`/admin/${resourceKey}${avertissement}`);
+}
+
+/**
+ * « Resynchroniser les rôles » : remet les rôles Discord de toutes les fiches actives, reliées et
+ * classées d'accord avec leur niveau. Sert après avoir réglé `DISCORD_ROLES_NIVEAUX` ou corrigé
+ * les permissions du bot, quand des fiches ont été classées avant.
+ *
+ * Gardée par le module « staff » (c'est un geste sur les fiches) : une Server Action se joint par
+ * un POST direct. Le résultat repart dans l'URL, en nombres seulement.
+ */
+export async function resynchroniserRoles(): Promise<void> {
+  await requireAdmin();
+  await requirePermission("staff");
+
+  let lot;
+  try {
+    lot = await db
+      .select({ niveau: staff.niveau, active: staff.isActive, discordUserId: staff.discordUserId })
+      .from(staff);
+  } catch (err) {
+    console.error("[niveaux] resynchronisation : fiches illisibles", err);
+    redirect("/admin/staff?roles=echec");
+  }
+
+  const bilan = await resynchroniserFiches(lot);
+  revalidatePath("/admin/staff");
+  const pire = bilan.etat !== "ok" && bilan.etat !== "ignore" ? `&roles=${bilan.etat}` : "";
+  redirect(`/admin/staff?sync=${bilan.traitees}-${bilan.echecs}${pire}`);
 }
 
 /**

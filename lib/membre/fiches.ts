@@ -24,6 +24,8 @@ export interface Fiche {
   role: string;
   active: boolean;
   discordUserId: string | null;
+  /** Valeur brute (`lib/niveaux.ts`) : sert à poser le rôle Discord de niveau quand un lien change. */
+  niveau: string | null;
 }
 
 export async function fiches(): Promise<Fiche[]> {
@@ -34,6 +36,7 @@ export async function fiches(): Promise<Fiche[]> {
       role: staff.role,
       active: staff.isActive,
       discordUserId: staff.discordUserId,
+      niveau: staff.niveau,
     })
     .from(staff)
     .orderBy(...triOrdonne(staff));

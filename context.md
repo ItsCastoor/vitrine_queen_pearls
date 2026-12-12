@@ -79,6 +79,7 @@ Magazine de luxe (Vogue), académie prestigieuse (papeterie, sceaux), univers ro
 | `/evenements`       | Événements            | `events`                                 |
 | `/evenements/[slug]`| Détail événement      | `events`                                 |
 | `/tenues`           | Nos Tenues            | `outfits`                                |
+| `/dictionnaire`     | Dictionnaire des figures, par niveau (membres connectés) | `figures` + `staff.niveau` |
 | `/lore`             | Lore / Univers        | `site_settings`                          |
 | `/journal`          | Journal / Actualités  | `posts`                                  |
 | `/journal/[slug]`   | Article               | `posts`                                  |
@@ -106,6 +107,7 @@ Magazine de luxe (Vogue), académie prestigieuse (papeterie, sceaux), univers ro
 | `/admin/emploi-du-temps`| Créneaux récurrents et exceptions datées |
 | `/admin/presences`      | Suivi des présences (tableau, semaine, vue d'ensemble) |
 | `/admin/tenues`         | CRUD uniformes                    |
+| `/admin/dictionnaire`   | Figures et bases de dressage, par niveau |
 | `/admin/partenaires`    | CRUD partenaires                  |
 | `/admin/faq`            | CRUD FAQ                          |
 | `/admin/livre-or`       | Modération du livre d'or          |
@@ -150,7 +152,7 @@ Toutes les tables sont définies dans `lib/db/schema.ts` (Drizzle).
 - **`gallery_categories`** (`id`, `slug` UNIQUE, `name`, `sort_order`)
 - **`gallery_items`** (`id`, `category_id` FK, `type` ENUM(`photo`,`video`), `url`, `thumbnail_url`, `caption`, `sort_order`)
 - **`outfits`** (`id`, `name`, `description`, `colors_json`, `horse`, `image_url`, `sort_order`)
-- **`staff`** (`id`, `name`, `role`, `avatar_url`, `description`, `sort_order`, `is_active`, `is_staff`, `discord_user_id` UNIQUE, `arrivee_le`, `essai_jusqu_au`, `depart`, `depart_le`)
+- **`staff`** (`id`, `name`, `role`, `avatar_url`, `description`, `sort_order`, `is_active`, `is_staff`, `discord_user_id` UNIQUE, `arrivee_le`, `essai_jusqu_au`, `depart`, `depart_le`, `niveau` — `debutant` | `intermediaire` | `avance`, nul par défaut ; **à installer AVANT le code** par `npm run db:setup-niveaux`)
   → Une fiche par membre ; `is_staff` sépare les grandes cartes (staff) des membres. `discord_user_id` relie la fiche à un compte Discord (jamais par le nom).
 - **`partners`** (`id`, `name`, `logo_url`, `url`, `description`, `sort_order`)
 - **`faq_entries`** (`id`, `question`, `answer`, `sort_order`)
@@ -174,6 +176,7 @@ Installés par `npm run db:setup-planning` (additif, rejouable) ; détail des r�
 - **`semaines_excusees`**, **`deuxiemes_chances`** — gestes de l'administration sur une fiche et un lundi.
 - **`staff_description_requests`** — description publique proposée par un membre, publiée après validation.
 - **`staff_private_infos`** — infos privées d'un membre (une ligne par info), supprimées avec la fiche (`ON DELETE CASCADE`).
+- **`figures`** — le Dictionnaire : une entrée par figure ou base de dressage (`kind`), rangée par niveau (`level`). Installée, avec la colonne **`staff.niveau`**, par `npm run db:setup-niveaux`.
 
 ### Médias
 - **`media`** (`id`, `filename`, `path`, `mime`, `size`, `uploaded_at`)
@@ -197,7 +200,7 @@ Installés par `npm run db:setup-planning` (additif, rejouable) ; détail des r�
 ## 7. Uploads
 
 - Endpoint : `POST /api/admin/upload` (multipart).
-- Destination : `public/uploads/<categorie>/<uuid>.<ext>` où `<categorie>` ∈ {`gallery`, `events`, `staff`, `posts`, `partners`, `outfits`, `hall-of-fame`, `misc`}.
+- Destination : `public/uploads/<categorie>/<uuid>.<ext>` où `<categorie>` ∈ {`gallery`, `events`, `staff`, `posts`, `partners`, `outfits`, `hall-of-fame`, `seances`, `dictionnaire`, `misc`} (la liste de vérité est `UPLOAD_CATEGORIES`, `lib/uploads.ts` ; `dictionnaire` : images publiques, voir AGENTS.md).
 - Limites : 10 Mo / fichier, MIME whitelist (`image/jpeg`, `image/png`, `image/webp`, `image/avif`, `video/mp4`, `video/webm`).
 - Enregistrement en table `media` après écriture disque réussie.
 - L'URL retournée (relative, ex. `/uploads/gallery/abc.webp`) est ensuite collée dans le champ approprié (cover_url, avatar_url, etc.).

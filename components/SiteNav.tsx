@@ -11,6 +11,7 @@ const links = [
   { href: "/evenements", label: "Événements" },
   { href: "/emploi-du-temps", label: "Emploi du temps" },
   { href: "/tenues", label: "Tenues" },
+  { href: "/dictionnaire", label: "Dictionnaire" },
   { href: "/lore", label: "Lore" },
   { href: "/journal", label: "Journal" },
   { href: "/partenaires", label: "Partenaires" },

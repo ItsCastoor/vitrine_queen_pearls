@@ -23,6 +23,7 @@
  */
 
 import { origineDeclaree, type Environnement } from "../site-core";
+import { messageSansSecret } from "./secret";
 
 const DISCORD_API = "https://discord.com/api/v10";
 
@@ -124,7 +125,7 @@ export async function ajouterReactions(
         resultat.echecs.push({ emoji, raison: `${res.status}${detail ? ` : ${detail}` : ""}` });
       }
     } catch (err) {
-      resultat.echecs.push({ emoji, raison: err instanceof Error ? err.message : String(err) });
+      resultat.echecs.push({ emoji, raison: messageSansSecret(err, cible.token) });
     }
   }
 

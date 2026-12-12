@@ -27,6 +27,7 @@ import { presencesPour } from "@/lib/presences/queries";
 import { nomsDesFiches } from "@/lib/discord/depot-presences";
 import { estIdDiscord } from "@/lib/discord/ids";
 import { userAgent, ajouterReactions } from "@/lib/discord/reactions";
+import { messageSansSecret, sansSecret } from "@/lib/discord/secret";
 import { urlDuSite } from "@/lib/site";
 
 /**
@@ -397,12 +398,13 @@ async function traiter(request: Request) {
         .where(
           and(eq(scheduleReminders.occurrenceKey, cle), eq(scheduleReminders.kind, kind)),
         );
-      console.error("[rappels] envoi impossible :", cle, err);
+      // Une exception de `fetch` peut CITER le jeton (en-tête invalide) : masqué dans le journal ET le rapport.
+      console.error("[rappels] envoi impossible :", cle, sansSecret(String(err instanceof Error ? (err.stack ?? err.message) : err), process.env.DISCORD_BOT_TOKEN));
       rapport.push({
         cle,
         titre,
         etat: "echec",
-        detail: err instanceof Error ? err.message : String(err),
+        detail: messageSansSecret(err, process.env.DISCORD_BOT_TOKEN),
       });
     }
 

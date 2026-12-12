@@ -82,6 +82,8 @@ export interface Membre {
   photo: string | null;
   estStaff: boolean;
   description: string | null;
+  /** Valeur brute de la fiche : `niveauxVisibles` (lib/niveaux.ts) la normalise. Nul = non attribué. */
+  niveau: string | null;
 }
 
 export type EtatMembre =
@@ -109,6 +111,7 @@ export const etatMembre = cache(async (): Promise<EtatMembre> => {
         isStaff: staff.isStaff,
         isActive: staff.isActive,
         description: staff.description,
+        niveau: staff.niveau,
       })
       .from(staff)
       .where(eq(staff.discordUserId, s.discordUserId))
@@ -133,6 +136,7 @@ export const etatMembre = cache(async (): Promise<EtatMembre> => {
       photo: fiche.avatarUrl,
       estStaff: fiche.isStaff,
       description: fiche.description,
+      niveau: fiche.niveau,
     },
   };
 });

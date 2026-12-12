@@ -1,4 +1,5 @@
 import { estDepart, finDEssaiParDefaut } from "@/lib/presences/suivi";
+import { niveauALEntree, normaliserNiveau } from "@/lib/niveaux";
 
 /**
  * Les dates du suivi des présences sur une fiche (`lib/presences/suivi.ts`), à
@@ -23,6 +24,8 @@ import { estDepart, finDEssaiParDefaut } from "@/lib/presences/suivi";
  *   fini (arrivée saisie ancienne). Une fiche
  *   déjà active dont on vide l'essai le garde vide : c'est le geste de VALIDATION, et c'est
  *   aussi comment on enregistre une fiche sans essai (la créer, puis vider la date).
+ * - Le niveau (`lib/niveaux.ts`) : à ce même moment, une fiche de membre sans niveau devient
+ *   « débutant » ; une valeur inconnue est ramenée à « non attribué ».
  * - Un départ inconnu est ramené à « aucun ». Une fiche avec un départ est forcée
  *   INACTIVE — c'est ce qui la retire du site, de l'espace membre et des présences —
  *   et datée d'aujourd'hui si rien n'est saisi. Sans départ, pas de date de départ :
@@ -59,6 +62,13 @@ export function appliquerSuiviDeLaFiche(
   if (entre && values.essaiJusquAu == null && typeof values.arriveeLe === "string") {
     const fin = finDEssaiParDefaut(values.arriveeLe);
     if (fin !== null && fin >= aujourdHui) values.essaiJusquAu = fin;
+  }
+
+  // Le niveau : une valeur inconnue (formulaire trafiqué) vaut « non attribué ». Une fiche qui
+  // ENTRE sans niveau commence débutante — sauf le staff, qui voit tout et n'est pas classé.
+  // Une fiche déjà active garde un niveau vide vide : effacer le niveau est un geste voulu.
+  if ("niveau" in values) {
+    values.niveau = entre ? niveauALEntree(values.niveau, values.isStaff === true) : normaliserNiveau(values.niveau);
   }
 
   const arrivee = values.arriveeLe;

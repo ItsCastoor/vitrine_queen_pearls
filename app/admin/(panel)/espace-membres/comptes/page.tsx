@@ -5,6 +5,8 @@ import { rapprocher } from "@/lib/membre/rapprochement";
 import { nombrePropositionsEnAttente } from "@/lib/membre/queries";
 import { LiaisonFiches } from "@/components/admin/LiaisonFiches";
 import { OngletsSororite } from "@/components/admin/OngletsSororite";
+import { messageDe } from "@/lib/messages";
+import { AVERTISSEMENTS_ROLES } from "@/lib/discord/niveaux-messages";
 import { lierFiches } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -23,11 +25,12 @@ export const metadata: Metadata = { title: "Équipe & membres · Comptes Discord
 export default async function ComptesDiscordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ enregistre?: string; erreur?: string; fiches?: string }>;
+  searchParams: Promise<{ enregistre?: string; erreur?: string; fiches?: string; roles?: string }>;
 }) {
   await requirePermission("staff");
 
-  const { enregistre, erreur, fiches: fichesEnErreur } = await searchParams;
+  const { enregistre, erreur, fiches: fichesEnErreur, roles } = await searchParams;
+  const avertissementRoles = messageDe(AVERTISSEMENTS_ROLES, roles);
   const [liste, { comptes, avertissement }, enAttente] = await Promise.all([
     fiches(),
     comptesConnus(),
@@ -60,6 +63,11 @@ export default async function ComptesDiscordPage({
         candidature donne son pseudo Discord (sur sa carte, dans « Recrutement »), pas son
         identifiant.
       </p>
+      {avertissementRoles && (
+        <p role="alert" className="mt-4 rounded border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-ink">
+          {avertissementRoles}
+        </p>
+      )}
       <LiaisonFiches
         liste={liste}
         comptes={comptes}

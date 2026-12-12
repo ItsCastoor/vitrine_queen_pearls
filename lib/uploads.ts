@@ -13,6 +13,7 @@ export const UPLOAD_CATEGORIES = [
   "partners",
   "outfits",
   "hall-of-fame",
+  "dictionnaire",
   "seances",
   "misc",
 ] as const;

@@ -74,7 +74,11 @@ export async function listRows(resourceKey: string): Promise<Row[]> {
       .from(resource.table as any)
       // Une liste réordonnable s'affiche dans l'ordre du SITE : c'est cet ordre-là
       // qu'on glisse.
-      .orderBy(...(resource.ordre ? triOrdonne(resource.table, resource.ordre.departage) : [sql`id desc`]));
+      .orderBy(
+        ...(resource.ordre
+          ? triOrdonne(resource.table, resource.ordre.departage)
+          : [resource.orderBy ? sql.raw(resource.orderBy) : sql`id desc`]),
+      );
     return rows as Row[];
   } catch {
     return [];

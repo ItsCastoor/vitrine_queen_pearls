@@ -11,8 +11,11 @@ import {
   guestbookEntries,
   recruitmentApplications,
   scheduleSlots,
+  figures,
 } from "@/lib/db/schema";
 import { DEPARTS, DUREE_ESSAI_JOURS } from "@/lib/presences/suivi";
+import { NIVEAUX } from "@/lib/niveaux";
+import { GENRES } from "@/lib/dictionnaire/core";
 import type { MySqlTable } from "drizzle-orm/mysql-core";
 
 export type FieldType =
@@ -42,6 +45,12 @@ export interface FieldDef {
   showIf?: { field: string; value: string | string[] };
   /** Champ d'interface non persisté en base (ex. coche de bascule). */
   virtual?: boolean;
+  /**
+   * Valeur proposée à la CRÉATION seulement (le formulaire « Nouveau » démarre sinon vide, cases
+   * décochées). Sert aux cases qu'on veut cochées d'office — une figure créée « non visible »
+   * disparaîtrait sans un mot. N'agit jamais sur une fiche existante.
+   */
+  defaut?: string | number | boolean;
   /** Remplit dynamiquement les options depuis la base au rendu. */
   dynamicOptions?: "partners" | "comptes-discord" | "roles-mentionnables";
 }
@@ -53,6 +62,10 @@ export interface ResourceDef {
   table: MySqlTable;
   fields: FieldDef[];
   listColumns: { name: string; label: string }[];
+  /**
+   * Fragment SQL de tri de la liste admin (défaut : le plus récent d'abord). Écrit dans ce
+   * fichier, jamais construit depuis une saisie : il est injecté tel quel.
+   */
   orderBy?: string;
   /**
    * Liste réordonnable par glisser-déposer (colonne `sort_order`). Le départage
@@ -222,6 +235,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: "name", label: "Nom" },
       { name: "role", label: "Rôle" },
       { name: "isStaff", label: "Staff" },
+      { name: "niveau", label: "Niveau" },
       { name: "arriveeLe", label: "Arrivée" },
       { name: "isActive", label: "Actif" },
     ],
@@ -233,6 +247,16 @@ export const RESOURCES: Record<string, ResourceDef> = {
         label: "Fait partie du staff",
         type: "boolean",
         help: "Cochée : grande carte avec son image, son grade et son nom, en haut de la page « Équipe ». Décochée : parmi les membres, plus bas.",
+      },
+      {
+        name: "niveau",
+        label: "Niveau",
+        type: "select",
+        options: [
+          { value: "", label: "— Non attribué —" },
+          ...NIVEAUX.map((n) => ({ value: n.id, label: n.libelle })),
+        ],
+        help: "Ce que la personne voit dans le Dictionnaire : les figures de son niveau et des niveaux en dessous. Une fiche de membre qui entre dans le club commence au niveau Débutant ; sans niveau, elle compte aussi comme débutante. Le staff voit tout, quel que soit son niveau. Quand le niveau change, le bot ajuste le rôle Discord de la personne si son compte est relié.",
       },
       { name: "avatarUrl", label: "Photo / Avatar", type: "image", uploadCategory: "staff" },
       { name: "description", label: "Description", type: "textarea" },
@@ -368,6 +392,68 @@ export const RESOURCES: Record<string, ResourceDef> = {
       { name: "horse", label: "Cheval associé", type: "text" },
       { name: "imageUrl", label: "Image", type: "image", uploadCategory: "outfits" },
       { name: "sortOrder", label: "Ordre", type: "number" },
+    ],
+  },
+  dictionnaire: {
+    key: "dictionnaire",
+    label: "Dictionnaire",
+    labelSingular: "Figure",
+    table: figures,
+    canCreate: true,
+    orderBy: "FIELD(level, 'debutant', 'intermediaire', 'avance'), sort_order, name",
+    listColumns: [
+      { name: "name", label: "Nom" },
+      { name: "level", label: "Niveau" },
+      { name: "kind", label: "Type" },
+      { name: "isPublished", label: "Visible" },
+    ],
+    fields: [
+      { name: "name", label: "Nom", type: "text", required: true },
+      {
+        name: "level",
+        label: "Niveau",
+        type: "select",
+        required: true,
+        // Pas de niveau présélectionné : « Débutant » d'office ouvrirait à TOUS une figure dont
+        // on aurait oublié de choisir le niveau.
+        options: [{ value: "", label: "— Choisir le niveau —" }, ...NIVEAUX.map((n) => ({ value: n.id, label: n.libelle }))],
+        help: "Le niveau À PARTIR duquel on la voit : une figure Débutant est vue par tous, une figure Avancé par les seuls membres de ce niveau (et le staff).",
+      },
+      {
+        name: "kind",
+        label: "Type",
+        type: "select",
+        options: GENRES.map((g) => ({ value: g.id, label: g.libelle })),
+        defaut: "figure",
+        help: "Les « bases » (soins, lignes de la halle, installation…) sont la première partie de la grille d'examen ; les figures, la seconde.",
+      },
+      {
+        name: "description",
+        label: "Description",
+        type: "textarea",
+        help: "Comment la réaliser, ce qu'on attend. Les retours à la ligne sont conservés.",
+      },
+      {
+        name: "imageUrl",
+        label: "Schéma ou image",
+        type: "image",
+        uploadCategory: "dictionnaire",
+        help: "Attention : l'adresse d'une image n'est pas secrète. Elle ne se trouve pas sans le lien, mais quelqu'un qui l'a reçue la voit, connecté ou non.",
+      },
+      {
+        name: "videoUrl",
+        label: "Lien vers une vidéo",
+        type: "text",
+        help: "Facultatif. Une adresse complète, commençant par https://.",
+      },
+      { name: "sortOrder", label: "Ordre", type: "number", help: "Dans un niveau, les plus petits nombres d'abord." },
+      {
+        name: "isPublished",
+        label: "Visible",
+        type: "boolean",
+        defaut: true,
+        help: "Décochée, la figure disparaît du Dictionnaire sans être supprimée.",
+      },
     ],
   },
   partenaires: {

@@ -742,6 +742,13 @@ async function reactions() {
   }
 
   {
+    // L'exception d'un en-tête invalide CITE le jeton : il ne doit jamais ressortir dans le rapport.
+    const d = fauxDiscord([() => { throw new TypeError('Headers.append: "Bot JETON-SECRET-12345" is an invalid header value.'); }]);
+    const r = await ajouterReactions({ ...cible, token: "JETON-SECRET-12345" }, ["✅"], d.dependances);
+    check("le jeton n'est jamais rapporte en clair", !JSON.stringify(r).includes("JETON-SECRET-12345") && r.echecs[0].raison.includes("***"), r.echecs[0]?.raison);
+  }
+
+  {
     // Limite de debit raisonnable : on attend ce que Discord demande, puis on reessaie.
     const d = fauxDiscord([limite(0.5), ok]);
     const r = await ajouterReactions(cible, ["✅"], d.dependances);

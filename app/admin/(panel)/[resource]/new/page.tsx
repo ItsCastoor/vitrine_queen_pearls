@@ -22,6 +22,10 @@ export default async function NewResourcePage({
 
   const action = saveResource.bind(null, resourceKey, null);
   const fields = await resolveDynamicFields(resource.fields);
+  // Les champs qui ont une valeur de départ (cases à cocher d'office) : « Nouveau » ne démarre pas vide.
+  const valeursInitiales = Object.fromEntries(
+    resource.fields.filter((f) => f.defaut !== undefined).map((f) => [f.name, f.defaut]),
+  );
 
   return (
     <div>
@@ -33,7 +37,7 @@ export default async function NewResourcePage({
       </h1>
 
       <div className="mt-8">
-        <ResourceForm action={action} fields={fields} values={{}} />
+        <ResourceForm action={action} fields={fields} values={valeursInitiales} />
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import "server-only";
 import { userAgent } from "@/lib/discord/reactions";
+import { messageSansSecret } from "@/lib/discord/secret";
 
 /**
  * Les membres du serveur Discord, pour lier une fiche à son compte.
@@ -68,7 +69,7 @@ export async function membresDuServeur(): Promise<LectureMembres> {
     }
     return { ok: true, membres };
   } catch (err) {
-    console.error("[membres] lecture impossible", err);
+    console.error("[membres] lecture impossible", messageSansSecret(err, token));
     return { ok: false, raison: "Discord n'a pas répondu à temps." };
   }
 }

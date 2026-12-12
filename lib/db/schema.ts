@@ -10,6 +10,7 @@ import {
   date,
   timestamp,
   mysqlEnum,
+  index,
   uniqueIndex,
   primaryKey,
 } from "drizzle-orm/mysql-core";
@@ -171,7 +172,37 @@ export const staff = mysqlTable("staff", {
   /** `quitte` (a quitté le club) ou `recalee` (essai non validé) ; nul = toujours membre. Une fiche partie est désactivée. */
   depart: varchar("depart", { length: 16 }),
   departLe: date("depart_le", { mode: "string" }),
+  /**
+   * Niveau d'aptitude (`lib/niveaux.ts`) : `debutant`, `intermediaire` ou `avance`. Il décide
+   * de ce que la personne voit dans le Dictionnaire. Nul = pas encore attribué (compte comme
+   * débutant, sauf pour le staff, qui voit tout). Colonne ajoutée après coup
+   * (`npm run db:setup-niveaux`) : à installer AVANT de déployer le code qui la lit — un
+   * `select()` de la table la demande, et son absence ferait échouer toutes les lectures de fiches.
+   */
+  niveau: varchar("niveau", { length: 16 }),
 }, (t) => [uniqueIndex("staff_discord_user_id").on(t.discordUserId)]);
+
+/**
+ * Le Dictionnaire : une entrée par figure (ou base) de dressage, rangée par niveau.
+ * Ce qu'un membre en voit dépend de son niveau (`lib/niveaux.ts`, `lib/dictionnaire/core.ts`).
+ * Table créée par `npm run db:setup-niveaux`.
+ */
+export const figures = mysqlTable("figures", {
+  id: id(),
+  name: varchar("name", { length: 191 }).notNull(),
+  /** `figure` ou `base` : les « bases » sont la première partie de la grille d'examen. */
+  kind: varchar("kind", { length: 16 }).notNull().default("figure"),
+  /** `debutant` | `intermediaire` | `avance` : le niveau À PARTIR duquel on la voit. */
+  level: varchar("level", { length: 16 }).notNull(),
+  description: text("description"),
+  imageUrl: varchar("image_url", { length: 512 }),
+  /** Lien vers une vidéo (http / https seulement : voir `lienSur`, `lib/dictionnaire/core.ts`). */
+  videoUrl: varchar("video_url", { length: 512 }),
+  sortOrder: int("sort_order").notNull().default(0),
+  isPublished: boolean("is_published").notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index("figures_level").on(t.level, t.sortOrder)]);
 
 
 export const partners = mysqlTable("partners", {
