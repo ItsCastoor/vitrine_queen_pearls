@@ -190,7 +190,7 @@ export const staff = mysqlTable("staff", {
 export const figures = mysqlTable("figures", {
   id: id(),
   name: varchar("name", { length: 191 }).notNull(),
-  /** `figure` ou `base` : les « bases » sont la première partie de la grille d'examen. */
+  /** `figure` ou `base` : les « bases » s'affichent à part, avant les figures. Sans lien avec la grille d'examen. */
   kind: varchar("kind", { length: 16 }).notNull().default("figure"),
   /** `debutant` | `intermediaire` | `avance` : le niveau À PARTIR duquel on la voit. */
   level: varchar("level", { length: 16 }).notNull(),
@@ -235,9 +235,11 @@ export const exams = mysqlTable("exams", {
 }, (t) => [index("exams_staff").on(t.staffId, t.examDate)]);
 
 /**
- * Une ligne de la grille d'un examen : PHOTOGRAPHIÉE à la création (`label`, `kind`), pour que
- * modifier ou supprimer une entrée du Dictionnaire ne réécrive pas l'histoire d'un examen passé.
- * `figure_id` n'est PAS une clé étrangère : il ne sert qu'à repérer ce qu'on peut rajouter.
+ * Une ligne de la grille d'un examen : PHOTOGRAPHIÉE à la création d'après la grille du niveau
+ * (`GRILLES` dans `lib/examens/grille.ts`, le document du club) : `label`, `kind`, et `sort_order` = le numéro de ligne,
+ * la clé du formulaire. Modifier la liste ensuite ne réécrit pas l'histoire d'un examen passé.
+ * `figure_id` n'est plus écrit (la grille ne dépend pas du Dictionnaire) ; la colonne est gardée
+ * sans usage, pour ne pas avoir à migrer. Ce n'est pas une clé étrangère.
  */
 export const examItems = mysqlTable("exam_items", {
   id: id(),

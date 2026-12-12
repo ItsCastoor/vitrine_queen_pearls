@@ -95,8 +95,8 @@ export function AdminSidebar({
         )}
 
         {/* Les examens de niveau sont de l'administratif du club, pas du contenu du site : un groupe à
-            part, loin du Dictionnaire dont ils ne sont qu'un lecteur (module « examens », écran
-            /admin/examens, qui n'est pas une ressource du registre). */}
+            part, sans rapport avec le Dictionnaire (module « examens », écran /admin/examens, qui
+            n'est pas une ressource du registre). */}
         {peutVoirExamens && (
           <>
             <p className="qp-overline mt-5 mb-2 px-4">Administratif</p>

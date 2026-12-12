@@ -1,16 +1,9 @@
-import {
-  NIVEAUX,
-  estNiveau,
-  niveauSuivant,
-  normaliserNiveau,
-  rangDuNiveau,
-  type NiveauId,
-} from "@/lib/niveaux";
-import type { Figure } from "@/lib/dictionnaire/core";
+import { NIVEAUX, niveauSuivant, normaliserNiveau, rangDuNiveau, type NiveauId } from "@/lib/niveaux";
 
 /**
- * Les examens de niveau — règles PURES (ni base, ni Next, ni horloge) : composer la grille, noter,
- * décider ce qu'un résultat a le droit d'être, et ce que « validé » change. `npm run test:examens`.
+ * Les examens de niveau — règles PURES (ni base, ni Next, ni horloge) : noter, décider ce qu'un résultat
+ * a le droit d'être, et ce que « validé » change. `npm run test:examens`. La grille elle-même (les 23
+ * lignes du document du club) est dans `grille.ts`.
  *
  * Le barème est celui du club : chaque ligne de la grille est « Acquis » (1), « En cours » (0,5) ou
  * « Pas maîtrisé » (0). La note est la somme ramenée sur 20, et l'examen est validé dès 10/20.
@@ -74,58 +67,6 @@ export function lireResultat(v: unknown): ResultatId | null {
 
 export function libelleDuResultat(r: ResultatId | null): string {
   return RESULTATS.find((x) => x.id === r)?.libelle ?? "En cours";
-}
-
-/* ─── La grille ───────────────────────────────────────────────────────────── */
-
-export interface LigneDeGrille {
-  /** `null` pour une ligne dont la figure a été supprimée du Dictionnaire depuis. */
-  figureId: number | null;
-  label: string;
-  kind: "base" | "figure";
-}
-
-export interface LigneNotee extends LigneDeGrille {
-  rating: AppreciationId | null;
-}
-
-function rangDeFigure(f: Figure): number {
-  return estNiveau(f.level) ? rangDuNiveau(f.level) : Number.POSITIVE_INFINITY;
-}
-
-function parRangEtNom(a: Figure, b: Figure): number {
-  return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "fr") || a.id - b.id;
-}
-
-/**
- * La grille d'un examen de `niveau` : les BASES du niveau et de ceux d'en dessous (les soins, les
- * lignes de la halle, l'installation : tout ce qu'on doit savoir à ce stade), puis les FIGURES de ce
- * niveau-là seulement. Les figures d'un niveau inférieur ont déjà été jugées à son examen.
- *
- * Reçoit des entrées DÉJÀ publiées (c'est la requête qui filtre). Un niveau inconnu en base n'entre
- * dans aucune grille. Photographiée à la création de l'examen (`exam_items`) : modifier le
- * Dictionnaire ensuite ne réécrit pas l'histoire d'un examen passé.
- */
-export function composerGrille(figures: readonly Figure[], niveau: NiveauId): LigneDeGrille[] {
-  const rang = rangDuNiveau(niveau);
-  const pourLeNiveau = (f: Figure) => rangDeFigure(f) <= rang;
-  const bases = figures
-    .filter((f) => f.kind === "base" && pourLeNiveau(f))
-    .sort((a, b) => rangDeFigure(a) - rangDeFigure(b) || parRangEtNom(a, b));
-  const duNiveau = figures.filter((f) => f.kind !== "base" && f.level === niveau).sort(parRangEtNom);
-  return [
-    ...bases.map((f) => ({ figureId: f.id, label: f.name, kind: "base" as const })),
-    ...duNiveau.map((f) => ({ figureId: f.id, label: f.name, kind: "figure" as const })),
-  ];
-}
-
-/**
- * Les lignes que la grille d'un examen devrait avoir et qu'elle n'a pas : ce qui a été ajouté au
- * Dictionnaire depuis sa création. Rien n'est jamais retiré — une ligne déjà notée est de l'histoire.
- */
-export function lignesAjoutees(existantes: readonly { figureId: number | null }[], voulues: readonly LigneDeGrille[]): LigneDeGrille[] {
-  const deja = new Set(existantes.map((l) => l.figureId).filter((id): id is number => id !== null));
-  return voulues.filter((l) => l.figureId !== null && !deja.has(l.figureId));
 }
 
 /* ─── La note ─────────────────────────────────────────────────────────────── */

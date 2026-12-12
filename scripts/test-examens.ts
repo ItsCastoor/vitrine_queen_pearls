@@ -3,12 +3,10 @@ import {
   RESULTATS,
   arrondirSansFranchir,
   bilanDeLaGrille,
-  composerGrille,
   estResultat,
   formaterNote,
   formaterPoints,
   libelleDuResultat,
-  lignesAjoutees,
   lireAppreciation,
   lireNoteManuelle,
   lireResultat,
@@ -29,14 +27,14 @@ import {
   nomImprimable,
 } from "@/lib/examens/diplome-modele";
 import { sansSecret } from "@/lib/discord/secret";
-import { ETAT_INITIAL, refusAvecSaisie, saisieDuFormulaire } from "@/lib/examens/saisie";
+import { ETAT_INITIAL, lireNotes, refusAvecSaisie, saisieDuFormulaire } from "@/lib/examens/saisie";
+import { GRILLES, enDeuxColonnes, grillePourNiveau } from "@/lib/examens/grille";
 import { LARGEURS_MILLIEMES } from "@/lib/examens/largeurs-cormorant";
 import { IDS_NIVEAUX } from "@/lib/niveaux";
 import { envoyerDiplome, messageDuDiplome, nomDuFichier, type DependancesDiplome } from "@/lib/discord/diplomes";
 import { MESSAGES_ERREUR, MESSAGES_OK } from "@/lib/examens/messages";
 import { messageDe } from "@/lib/messages";
 import { readFileSync } from "node:fs";
-import type { Figure } from "@/lib/dictionnaire/core";
 
 /**
  * Tests des examens : barème, grille, résultat, passage de niveau, mise en page du diplôme.
@@ -157,44 +155,60 @@ console.log("NOTE SAISIE A LA MAIN");
 }
 
 console.log("");
-console.log("GRILLE");
+console.log("GRILLES PAR NIVEAU");
 {
-  let id = 0;
-  const f = (name: string, kind: string, level: string, sortOrder = 0): Figure =>
-    ({ id: ++id, name, kind, level, description: null, imageUrl: null, videoUrl: null, sortOrder });
-  const dico: Figure[] = [
-    f("Soins", "base", "debutant", 1),
-    f("Lignes de la halle", "base", "debutant", 2),
-    f("Installation", "base", "intermediaire", 1),
-    f("Allonger les rênes", "base", "avance", 1),
-    f("Cercle", "figure", "debutant", 2),
-    f("Arrêt", "figure", "debutant", 1),
-    f("Épaule en dedans", "figure", "intermediaire", 1),
-    f("Piaffer", "figure", "avance", 1),
-    f("Figure d'un niveau inconnu", "figure", "expert", 1),
-    f("Base d'un niveau inconnu", "base", "expert", 1),
-  ];
-  const noms = (niv: (typeof IDS_NIVEAUX)[number]) => composerGrille(dico, niv).map((l) => l.label);
+  const GRILLE_DU_CLUB = grillePourNiveau("debutant") ?? [];
+  check("la grille des Débutants existe", GRILLE_DU_CLUB.length > 0);
+  check("un niveau sans grille déclarée n'en reçoit jamais une autre : null, et deux niveaux ne partagent jamais la même grille",
+        IDS_NIVEAUX.every((n) => (n in GRILLES ? grillePourNiveau(n) === GRILLES[n] : grillePourNiveau(n) === null)) &&
+          new Set(Object.values(GRILLES)).size === Object.keys(GRILLES).length);
+  check("niveau inconnu, vide, hérité d'un objet : aucune grille", grillePourNiveau("expert") === null && grillePourNiveau("") === null && grillePourNiveau(null) === null && grillePourNiveau("constructor") === null && grillePourNiveau("__proto__") === null);
+  check("seuls des niveaux connus ont une grille", Object.keys(GRILLES).every((n) => IDS_NIVEAUX.includes(n as (typeof IDS_NIVEAUX)[number])));
+  check("chaque grille déclarée est numérotée de 1 à N, sans trou ni doublon, bases avant figures",
+        Object.values(GRILLES).every((g) => !g || (g.every((l, i) => l.numero === i + 1) && g.findIndex((l) => l.kind === "figure") >= g.filter((l) => l.kind === "base").length)));
+  const bases = GRILLE_DU_CLUB.filter((l) => l.kind === "base").map((l) => l.label);
+  const figures = GRILLE_DU_CLUB.filter((l) => l.kind === "figure").map((l) => l.label);
+  const [gauche, droite] = enDeuxColonnes(figures);
 
-  check("débutant : ses bases, puis ses figures", memes(noms("debutant"), ["Soins", "Lignes de la halle", "Arrêt", "Cercle"]));
-  check("intermédiaire : les bases de dessous et les siennes, puis SEULEMENT ses figures",
-        memes(noms("intermediaire"), ["Soins", "Lignes de la halle", "Installation", "Épaule en dedans"]));
-  check("avancé : toutes les bases, figures de son niveau seulement",
-        memes(noms("avance"), ["Soins", "Lignes de la halle", "Installation", "Allonger les rênes", "Piaffer"]));
-  check("un niveau inconnu en base n'entre dans aucune grille", IDS_NIVEAUX.every((n) => !noms(n).some((x) => /inconnu/.test(x))));
-  check("les figures sont rangées par rang puis nom", noms("debutant").indexOf("Arrêt") < noms("debutant").indexOf("Cercle"));
-  const g = composerGrille(dico, "debutant");
-  check("chaque ligne garde son type et l'identifiant de sa figure", g.every((l) => (l.kind === "base" || l.kind === "figure") && typeof l.figureId === "number"));
-  check("Dictionnaire vide : grille vide", composerGrille([], "avance").length === 0);
+  check("23 lignes : 3 bases et 20 figures", GRILLE_DU_CLUB.length === 23 && bases.length === 3 && figures.length === 20);
+  check("numérotées de 1 à 23 dans l'ordre du document", GRILLE_DU_CLUB.every((l, i) => l.numero === i + 1));
+  check("les bases, mot pour mot", memes(bases, ["Soins chevaux + mise des points", "Lignes de la Halles", "Installation en “E”"]));
+  check("figures : dix à gauche, dix à droite", gauche.length === 10 && droite.length === 10);
+  check("colonne de gauche, du haut en bas", memes(gauche, ["Diagonale", "Volte", "Volte Arrière", "Volte en I, Abeille, Orbite", "Jet avant + Arrière", "Volte en Jet", "Infini", "Destiné", "Bobine", "Strike"]));
+  check("colonne de droite, du haut en bas", memes(droite, ["Pic", "Clef", "S", "Boucle", "Retraite", "Brume", "Poil", "Doubler", "Volte Doubler", "Volte en clef"]));
+  check("aucun libellé en double ni vide", new Set(GRILLE_DU_CLUB.map((l) => l.label)).size === 23 && GRILLE_DU_CLUB.every((l) => l.label === l.label.trim() && l.label !== ""));
+  check("une liste impaire : la première colonne reçoit la ligne de trop", memes(enDeuxColonnes([1, 2, 3]), [[1, 2], [3]]) && memes(enDeuxColonnes([]), [[], []]));
+  check("la grille et la note ne dépendent pas du Dictionnaire",
+        ["lib/examens/grille.ts", "lib/examens/core.ts", "lib/examens/queries.ts"].every((f) => !/from "@\/lib\/dictionnaire|figures\b.*schema/.test(readFileSync(f, "utf8"))));
 
-  const photo = composerGrille(dico, "debutant");
-  const nouvelle = f("Volte", "figure", "debutant", 3);
-  const ajouts = lignesAjoutees(photo, composerGrille([...dico, nouvelle], "debutant"));
-  check("une figure ajoutée depuis au Dictionnaire se repère", ajouts.length === 1 && ajouts[0].label === "Volte");
-  check("rien d'ajouté : rien à faire", lignesAjoutees(photo, composerGrille(dico, "debutant")).length === 0);
-  const sansCercle = lignesAjoutees(photo.filter((l) => l.label !== "Cercle"), composerGrille(dico, "debutant"));
-  check("une ligne manquante (figure supprimée puis recréée) se rajoute", sansCercle.length === 1 && sansCercle[0].label === "Cercle");
-  check("une ligne dont la figure a disparu (id nul) ne fait rien ajouter", lignesAjoutees([{ figureId: null }, ...photo], composerGrille(dico, "debutant")).length === 0);
+  // La note d'une grille complète de 23 lignes, ramenée sur 20 : jamais de 10 de complaisance.
+  const toutes = (n: number, rating: string | null) => repete(n, rating);
+  check("23 « acquis » : 20/20", bilanDeLaGrille(toutes(23, "acquis")).noteSur20 === 20);
+  check("23 « en cours » : 10/20 pile, atteint", (() => { const b = bilanDeLaGrille(toutes(23, "en_cours")); return b.noteSur20 === 10 && b.atteint10 && b.complet; })());
+  check("11 acquis et 12 « pas maîtrisé » : 9,6, sous 10", (() => { const b = bilanDeLaGrille([...toutes(11, "acquis"), ...toutes(12, "non_maitrise")]); return b.noteSur20 === 9.6 && !b.atteint10; })());
+  check("12 acquis et 11 « pas maîtrisé » : 10,4, atteint", (() => { const b = bilanDeLaGrille([...toutes(12, "acquis"), ...toutes(11, "non_maitrise")]); return b.noteSur20 === 10.4 && b.atteint10; })());
+  check("22 acquis et 1 « en cours » : 19,6, jamais 20", (() => { const b = bilanDeLaGrille([...toutes(22, "acquis"), ...toutes(1, "en_cours")]); return b.noteSur20 === 19.6; })());
+  check("grille entière mais non cochée : pas de note, pas de validation",
+        (() => { const b = bilanDeLaGrille(toutes(23, null)); const v = verifierResultat("valide", { avecGrille: true, lignes: toutes(23, null), noteManuelleDixiemes: null }); return b.notees === 0 && !b.complet && !v.ok && v.motif === "incomplet"; })());
+}
+
+console.log("");
+console.log("APPRECIATIONS DU FORMULAIRE");
+{
+  const fd = new FormData();
+  fd.append("note-1", "acquis");
+  fd.append("note-2", "en_cours");
+  fd.append("note-3", "");
+  fd.append("note-4", "excellent");
+  fd.append("note-0", "acquis");
+  fd.append("note-1000", "acquis");
+  fd.append("note-abc", "acquis");
+  fd.append("note-5", new Blob(["x"]), "x.txt");
+  fd.append("autre", "acquis");
+  const n = lireNotes(fd);
+  check("une case cochée est lue, par numéro de ligne", n.get(1) === "acquis" && n.get(2) === "en_cours");
+  check("une case décochée (valeur vide) ou une valeur inconnue vaut « non noté »", n.get(3) === null && n.get(4) === null && n.has(3) && n.has(4));
+  check("numéro 0, numéro à quatre chiffres, clé non numérique, fichier, autre champ : ignorés", !n.has(0) && !n.has(1000) && !n.has(5) && n.size === 4);
 }
 
 console.log("");
@@ -304,7 +318,7 @@ console.log("MESSAGES : CHAQUE CODE A SA PHRASE");
     ...actions.matchAll(/\brefus\("([a-z-]+)"\)/g),
     ...actions.matchAll(/code: "([a-z-]+)"/g),
   ].map((m) => m[1]));
-  for (const m of ["introuvable", "verrouille", "non-valide", "deja-ouvert", "envoi-en-cours", "nom-imprimable", "deja-envoye", "sans-grille", "incomplet", "note-insuffisante", "grille-vide", "fiche",
+  for (const m of ["introuvable", "verrouille", "non-valide", "deja-ouvert", "envoi-en-cours", "nom-imprimable", "deja-envoye", "incomplet", "note-insuffisante", "grille-vide", "grille-absente", "fiche",
                    "diplome-configuration", "diplome-permission", "diplome-sans-fichier", "diplome-echec", "diplome-image", "base"]) erreurs.add(m);
   const sansPhrase = [...erreurs].filter((c) => !messageDe(MESSAGES_ERREUR, c));
   check("chaque code d'erreur des actions a sa phrase", sansPhrase.length === 0, sansPhrase.join());
@@ -312,14 +326,13 @@ console.log("MESSAGES : CHAQUE CODE A SA PHRASE");
   const oks = new Set<string>([...actions.matchAll(/\?ok=([a-z-]+)/g)].map((m) => m[1]));
   oks.add("cree");
   oks.add("cree-sans-grille");
-  oks.add("rien-a-ajouter");
   oks.add("diplome-sans-mention");
   const okSansPhrase = [...oks].filter((c) => !messageDe(MESSAGES_OK, c));
   check("chaque code de succès a sa phrase", okSansPhrase.length === 0, okSansPhrase.join());
   check("un code hérité d'un objet ne donne rien", messageDe(MESSAGES_ERREUR, "constructor") === null && messageDe(MESSAGES_OK, "toString") === null);
   check("les actions revérifient la session ET le module (POST direct)",
-        (actions.match(/await requireAdmin\(\);\s*await requirePermission\("examens"\);/g) ?? []).length === 6);
-  check("le résultat inconnu est refusé, pas pris pour « en cours »", /refus\("resultat"\)/.test(actions));
+        (actions.match(/await requireAdmin\(\);\s*await requirePermission\("examens"\);/g) ?? []).length === 5);
+  check("le résultat inconnu est refusé, pas pris pour « en cours »", /code: "resultat"/.test(actions));
 }
 
 console.log("");

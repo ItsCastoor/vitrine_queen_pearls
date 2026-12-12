@@ -8,13 +8,11 @@
  */
 
 export const MESSAGES_OK: Readonly<Record<string, string>> = {
-  cree: "L'examen est créé : sa grille est prête, il n'y a plus qu'à noter.",
-  "cree-sans-grille": "L'examen est créé, sans grille : choisissez le verdict et, si vous l'avez, la note du procès-verbal.",
+  cree: "L'examen est enregistré : vous pouvez encore le modifier tant qu'il n'est pas validé.",
+  "cree-sans-grille": "L'examen est enregistré, sans grille : il garde le résultat et, si vous l'avez, la note du procès-verbal.",
   enregistre: "Enregistré.",
   valide: "Examen validé : le niveau de la fiche est mis à jour. Le diplôme est prêt à être envoyé.",
   rouvert: "Examen rouvert : il peut de nouveau être modifié. Le niveau de la fiche, lui, n'a pas été baissé.",
-  ajoutees: "Les lignes ajoutées depuis au Dictionnaire sont dans la grille.",
-  "rien-a-ajouter": "La grille est déjà à jour avec le Dictionnaire : rien à ajouter.",
   diplome: "Le diplôme est envoyé dans le salon, avec la mention de la membre.",
   "diplome-sans-mention":
     "Le diplôme est posté dans le salon, mais Discord n'a pas notifié la membre : le bot n'a pas la permission de mentionner, ou elle n'est pas sur le serveur. Prévenez-la.",
@@ -32,12 +30,12 @@ export const MESSAGES_ERREUR: Readonly<Record<string, string>> = {
     "Les appréciations sont enregistrées, mais l'examen ne peut pas être validé tant que toutes les lignes de la grille ne sont pas notées.",
   "note-insuffisante":
     "Les appréciations sont enregistrées, mais l'examen n'est pas validé : la note n'atteint pas 10/20. Choisissez « À retravailler » ou « Nouvelle évaluation », ou corrigez les appréciations.",
-  "grille-vide":
-    "La grille est vide : le Dictionnaire ne contient encore aucune base ni aucune figure publiée pour ce niveau. Complétez-le, ou saisissez l'examen comme « déjà passé, sans grille ».",
+  "grille-vide": "Cet examen n'a aucune ligne à noter : il ne peut pas être validé.",
+  "grille-absente":
+    "La grille d'évaluation de ce niveau n'a pas encore été ajoutée au site. Pour un examen déjà passé, cochez « Examen déjà passé avant le site » ; sinon choisissez un autre niveau. Rien n'a été enregistré.",
   verrouille: "Cet examen est validé : il est verrouillé. Rouvrez-le d'abord pour le modifier ou le supprimer.",
   "non-valide": "Seul un examen validé a un diplôme.",
   "deja-ouvert": "Cet examen n'est pas validé : il est déjà ouvert (rouvert depuis un autre onglet, peut-être). Rien n'a changé.",
-  "sans-grille": "Cet examen n'a pas de grille (examen déjà passé, repris sans détail) : il n'y a rien à compléter.",
   "deja-envoye": "Le diplôme a déjà été envoyé. Pour le renvoyer, cochez « Renvoyer » avant de valider le geste.",
   "envoi-en-cours":
     "Un envoi de ce diplôme vient d'avoir lieu ou est en cours (une autre personne, un autre onglet, un double clic). Patientez une minute, vérifiez le salon, puis recommencez si besoin.",

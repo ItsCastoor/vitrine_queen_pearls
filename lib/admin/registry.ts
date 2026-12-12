@@ -425,7 +425,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
         type: "select",
         options: GENRES.map((g) => ({ value: g.id, label: g.libelle })),
         defaut: "figure",
-        help: "Les « bases » (soins, lignes de la halle, installation…) sont la première partie de la grille d'examen ; les figures, la seconde.",
+        help: "Les « bases » (soins, lignes de la halle, installation…) s'affichent à part, avant les figures. Le Dictionnaire sert de référence aux membres : la grille des examens est le document du club, elle n'en dépend pas.",
       },
       {
         name: "description",

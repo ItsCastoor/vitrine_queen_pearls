@@ -3,11 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth/permissions";
 import { aujourdHuiIci } from "@/lib/dates";
-import { GrilleExamen } from "@/components/admin/GrilleExamen";
+import { DocumentExamen, type LigneSaisie, type ValeursExamen } from "@/components/admin/DocumentExamen";
 import { BoutonEnvoi } from "@/components/admin/BoutonEnvoi";
 import { AVERTISSEMENTS_ROLES } from "@/lib/discord/niveaux-messages";
 import {
-  APPRECIATIONS,
   bilanDeLaGrille,
   formaterNote,
   libelleDuNiveauExamine,
@@ -18,7 +17,6 @@ import { MESSAGES_ERREUR, MESSAGES_OK } from "@/lib/examens/messages";
 import { examenComplet } from "@/lib/examens/queries";
 import { messageDe } from "@/lib/messages";
 import {
-  completerUneGrille,
   envoyerUnDiplome,
   rouvrirUnExamen,
   supprimerUnExamen,
@@ -70,6 +68,17 @@ export default async function ExamenPage({
       e.lignes.map((l) => [l.id, l.rating]),
     ]),
   );
+
+  const lignes: LigneSaisie[] = e.lignes.map((l) => ({ numero: l.numero, label: l.label, kind: l.kind, rating: l.rating }));
+  const valeurs: ValeursExamen = {
+    date: e.examDate,
+    evaluatrice: e.evaluator ?? "",
+    cheval: e.horse ?? "",
+    lieu: e.place ?? "",
+    observations: e.observations ?? "",
+    noteManuelle: e.manualNoteTenths === null ? "" : formaterNote(e.manualNoteTenths / 10),
+    resultat: e.result,
+  };
 
   const noteAffichee = e.withGrid
     ? bilan.noteSur20 === null
@@ -167,28 +176,17 @@ export default async function ExamenPage({
 
           <section aria-labelledby="titre-grille">
             <h2 id="titre-grille" className="qp-title text-2xl text-ink">
-              {e.withGrid ? "La grille" : "Détail"}
+              La grille d&apos;évaluation
             </h2>
-            {e.withGrid ? (
-              <ul className="mt-4">
-                {e.lignes.map((l) => (
-                  <li key={l.id} className="flex items-baseline justify-between gap-4 border-b border-or/10 py-2 text-sm">
-                    <span className="text-ink">{l.label}</span>
-                    <span className="text-ink/70">
-                      {APPRECIATIONS.find((a) => a.id === l.rating)?.libelle ?? "Non noté"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-ink/70">Examen passé avant le site : pas de grille.</p>
-            )}
-            <dl className="mt-6 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-              <div><dt className="text-greypearl">Évaluatrice</dt><dd>{e.evaluator ?? "—"}</dd></div>
-              <div><dt className="text-greypearl">Cheval</dt><dd>{e.horse ?? "—"}</dd></div>
-              <div><dt className="text-greypearl">Lieu</dt><dd>{e.place ?? "—"}</dd></div>
-            </dl>
-            {e.observations && <p className="mt-4 whitespace-pre-line text-sm text-ink/80">{e.observations}</p>}
+            <DocumentExamen
+              mode="lecture"
+              candidat={e.fiche.nom}
+              niveauLibelle={niveauLibelle}
+              lignes={lignes}
+              avecGrille={e.withGrid}
+              valeurs={{ ...valeurs, date: dateEnToutesLettres(e.examDate) }}
+              aujourdHui={aujourdHuiIci()}
+            />
           </section>
 
           <form action={rouvrirUnExamen}>
@@ -203,39 +201,20 @@ export default async function ExamenPage({
         </div>
       ) : (
         <>
-          <GrilleExamen
+          <DocumentExamen
             key={cle}
+            mode="edition"
             id={e.id}
-            lignes={e.lignes.map((l) => ({ id: l.id, label: l.label, kind: l.kind, rating: l.rating }))}
+            candidat={e.fiche.nom}
+            niveauLibelle={niveauLibelle}
+            lignes={lignes}
             avecGrille={e.withGrid}
             aujourdHui={aujourdHuiIci()}
-            valeurs={{
-              date: e.examDate,
-              evaluatrice: e.evaluator ?? "",
-              cheval: e.horse ?? "",
-              lieu: e.place ?? "",
-              observations: e.observations ?? "",
-              noteManuelle: e.manualNoteTenths === null ? "" : formaterNote(e.manualNoteTenths / 10),
-              resultat: e.result,
-            }}
+            valeurs={valeurs}
           />
 
           <div className="mt-10 flex max-w-4xl flex-wrap items-start gap-x-10 gap-y-6 border-t border-or/20 pt-6">
-            {e.withGrid && (
-              <form action={completerUneGrille}>
-                <input type="hidden" name="id" value={e.id} />
-                <BoutonEnvoi className="text-sm text-or-deep underline" enCours="Mise à jour…">
-                  Ajouter les lignes ajoutées depuis au Dictionnaire
-                </BoutonEnvoi>
-                <p className="mt-1 text-xs text-greypearl">
-                  La grille est une photographie : rien n&apos;y change tout seul. Ce geste recharge la page :
-                  enregistrez d&apos;abord vos appréciations.
-                </p>
-              </form>
-            )}
-            <form
-              action={supprimerUnExamen}
-            >
+            <form action={supprimerUnExamen}>
               <input type="hidden" name="id" value={e.id} />
               <label className="flex items-center gap-2 text-sm text-ink/80">
                 <input type="checkbox" required className="h-4 w-4 accent-or" />

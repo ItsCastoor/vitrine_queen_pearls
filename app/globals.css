@@ -284,3 +284,301 @@ body:has(.qp-fiche:target) {
   -webkit-user-select: none;
   cursor: grabbing !important;
 }
+
+/* ---------- Grille d'évaluation (examens) : le document du club ----------
+   Le décor (bandeaux d'ornements, filets dorés, dégradé) est PROPORTIONNEL à la largeur du document, en unités
+   `cqw` : il a la taille qu'il a sur le PDF du club (2382 px de large, donc 1 cqw = 23,82 px du PDF). Les textes et
+   les champs gardent des tailles lisibles, quelle que soit la largeur. Les images viennent de `public/grille/`,
+   découpées dans le PDF du club (voir AGENTS.md, « Examens de niveau »). `.qp-g` est le CONTENEUR : les unités
+   cqw de ses descendants se mesurent sur lui, jamais sur lui-même. */
+.qp-g {
+  container-type: inline-size;
+  --g-or: #c0a36f;
+  --g-or-ligne: #c5a165;
+  --g-or-clair: #e2cea9;
+  --g-case: #9c7b3d;
+  --g-trait: #9a7a42;
+  --g-focus: #351e2b;
+  --g-prune: #351e2b;
+  --g-magenta: #964264;
+  --g-entete: #fcdae5;
+  --g-halo: #fce8f0;
+  --g-rose-ligne: #fdecf2;
+}
+.qp-g-page {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--g-prune);
+  background: #fdeff0;
+  padding: 4.6cqw clamp(14px, 5.6cqw, 80px) clamp(30px, 6.2cqw, 90px);
+  box-shadow:
+    0 24px 60px -30px rgb(150 66 100 / 0.45),
+    0 0 0 1px rgb(192 163 111 / 0.55);
+}
+/* Calques du fond, tous sous le contenu (isolation) : dégradé du corps, filets verticaux, bandeaux haut et bas. */
+.qp-g-fond,
+.qp-g-lignes,
+.qp-g-haut,
+.qp-g-bas {
+  position: absolute;
+  pointer-events: none;
+}
+.qp-g-fond {
+  inset: 18cqw 0;
+  z-index: -4;
+  background: url("/grille/fond.png") 0 0 / 100% 100% no-repeat;
+}
+.qp-g-lignes {
+  inset: 0;
+  z-index: -3;
+  background:
+    linear-gradient(var(--g-or-ligne), var(--g-or-ligne)) left 2.77cqw top 0 / max(1px, 0.17cqw) 100% no-repeat,
+    linear-gradient(var(--g-or-clair), var(--g-or-clair)) left 3.53cqw top 0 / max(1px, 0.13cqw) 100% no-repeat,
+    linear-gradient(var(--g-or-ligne), var(--g-or-ligne)) right 2.77cqw top 0 / max(1px, 0.17cqw) 100% no-repeat,
+    linear-gradient(var(--g-or-clair), var(--g-or-clair)) right 3.53cqw top 0 / max(1px, 0.13cqw) 100% no-repeat;
+}
+.qp-g-haut,
+.qp-g-bas {
+  left: 0;
+  right: 0;
+  height: 20.15cqw;
+  z-index: -2;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.qp-g-haut {
+  top: 0;
+  background-image: url("/grille/bandeau-haut.webp");
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.9cqw), transparent);
+}
+.qp-g-bas {
+  bottom: 0;
+  background-image: url("/grille/bandeau-bas.webp");
+  mask-image: linear-gradient(to top, #000 calc(100% - 1.9cqw), transparent);
+}
+
+/* Boîtes blanches à cadre doré et halo : en-tête, observations, résultat, note. */
+.qp-g-boite {
+  border: 2px solid var(--g-or);
+  border-radius: clamp(12px, 2.3cqw, 30px);
+  background: rgb(255 253 253 / 0.94);
+  box-shadow: 0 0 0 clamp(3px, 0.5cqw, 8px) rgb(255 255 255 / 0.55);
+}
+.qp-g-boite--rose {
+  background: linear-gradient(to bottom, rgb(255 253 253 / 0.96), rgb(252 226 235 / 0.9));
+}
+
+/* Les champs de l'en-tête : une ligne dorée à remplir, comme sur le papier. */
+.qp-g-champ {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--g-trait);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.3rem 0.25rem;
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--g-prune);
+  outline: none;
+}
+.qp-g-champ:focus-visible {
+  border-bottom-color: var(--g-focus);
+  box-shadow: 0 1px 0 var(--g-focus);
+}
+.qp-g-champ::placeholder {
+  color: var(--g-magenta);
+  opacity: 1;
+}
+/* La barre de note collante recouvre le haut de l'écran : un champ qui prend le focus au clavier doit s'arrêter
+   plus bas qu'elle, pas rester derrière. */
+.qp-g input,
+.qp-g select,
+.qp-g textarea {
+  scroll-margin-top: 6rem;
+}
+select.qp-g-champ {
+  appearance: auto;
+}
+.qp-g-etiquette {
+  flex: none;
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--g-prune);
+}
+
+/* Les tableaux (bases, figures). */
+.qp-g-tableau {
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 2px solid var(--g-or);
+  border-radius: clamp(12px, 2.3cqw, 30px);
+  background: #fffdfe;
+  box-shadow: 0 0 0 clamp(3px, 0.5cqw, 8px) rgb(255 255 255 / 0.55);
+}
+.qp-g-tableau table {
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-cormorant), Georgia, serif;
+}
+.qp-g-tableau thead tr {
+  background: linear-gradient(to bottom, var(--g-entete), #fce2eb);
+}
+.qp-g-tableau th[scope="col"] {
+  width: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.35rem 0.1rem;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--g-prune);
+}
+.qp-g-tableau th[scope="row"] {
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--g-prune);
+}
+.qp-g-tableau tbody tr + tr {
+  border-top: 1px solid rgb(192 163 111 / 0.45);
+}
+.qp-g-tableau tbody tr:nth-child(even) {
+  background: var(--g-rose-ligne);
+}
+.qp-g-tableau td + td,
+.qp-g-tableau th[scope="col"] + th[scope="col"] {
+  border-left: 1px solid rgb(192 163 111 / 0.3);
+}
+
+/* Une case du document : carré doré arrondi, halo rose, cochée = dorée. */
+.qp-g-case {
+  display: flex;
+  height: 1.35rem;
+  width: 1.35rem;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--g-case);
+  border-radius: 0.4rem;
+  background: #fff;
+  box-shadow: 0 0 0 0.22rem var(--g-halo);
+  font-size: 0.8rem;
+  line-height: 1;
+  color: transparent;
+}
+input:checked + .qp-g-case,
+.qp-g-case--cochee {
+  background: var(--g-case);
+  color: #fff;
+}
+input:focus-visible + .qp-g-case {
+  outline: 2px solid var(--g-focus);
+  outline-offset: 3px;
+}
+
+/* Titre de section : filet doré, étincelle, pilule du club. */
+.qp-g-filet {
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(to right, transparent, var(--g-or));
+}
+.qp-g-filet--d {
+  background: linear-gradient(to left, transparent, var(--g-or));
+}
+.qp-g-etincelle {
+  color: #d3ad62;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.qp-g-pilule {
+  flex: none;
+  filter: drop-shadow(0 0 clamp(3px, 0.5cqw, 8px) rgb(255 255 255 / 0.7));
+}
+.qp-g-pilule--bases {
+  width: clamp(150px, 16.9cqw, 340px);
+}
+.qp-g-pilule--figures {
+  width: clamp(160px, 19.1cqw, 380px);
+}
+.qp-g-medaillon--rose {
+  width: 14.3cqw;
+}
+.qp-g-medaillon--couronne {
+  width: 12.8cqw;
+}
+.qp-g-titre {
+  width: clamp(min(250px, 100%), 60.2cqw, 900px);
+}
+.qp-g-script--resultat {
+  width: clamp(190px, 19.5cqw, 400px);
+}
+.qp-g-script--note {
+  width: clamp(170px, 16cqw, 340px);
+}
+
+/* Observations : lignes à écrire, comme sur le papier. */
+.qp-g-lignage {
+  width: 100%;
+  resize: vertical;
+  border: 0;
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(2rem - 1px), var(--g-trait) calc(2rem - 1px), var(--g-trait) 2rem);
+  background-attachment: local;
+  padding: 0 0.25rem;
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: 500;
+  line-height: 2rem;
+  color: var(--g-prune);
+  outline: none;
+}
+.qp-g-lignage:focus-visible {
+  box-shadow: 0 2px 0 var(--g-focus);
+}
+.qp-g-texte-doc {
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--g-prune);
+}
+.qp-g-texte-doc--titre {
+  font-size: 1.3rem;
+}
+.qp-g-texte-doc--saisie {
+  font-weight: 500;
+}
+.qp-g-note {
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-variant-numeric: lining-nums;
+  font-weight: 600;
+  color: var(--g-prune);
+}
+
+/* Sur téléphone : l'étiquette passe AU-DESSUS du champ et les colonnes de cases se resserrent (2,75 rem sous
+   20 rem de document : « Installation » + trois colonnes tiennent encore à 320 px d'écran, seuil de la
+   réorganisation WCAG 1.4.10) ; plus large, l'étiquette reprend sa colonne et les cases leur largeur d'origine. */
+@container (min-width: 20rem) {
+  .qp-g-tableau th[scope="col"] {
+    width: 3.5rem;
+    min-width: 3.5rem;
+    padding-inline: 0.15rem;
+  }
+  .qp-g-tableau th[scope="row"] {
+    padding-inline: 0.8rem;
+  }
+}
+@container (min-width: 28rem) {
+  .qp-g-etiquette {
+    width: 6.2rem;
+  }
+}
+@container (min-width: 36rem) {
+  .qp-g-tableau th[scope="col"] {
+    width: 4.4rem;
+    min-width: 4.4rem;
+  }
+}

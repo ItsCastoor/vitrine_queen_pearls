@@ -11,9 +11,8 @@ import { appliquerRoleDeNiveau } from "@/lib/discord/niveaux-env";
 import { niveauASynchroniser } from "@/lib/discord/niveaux";
 import { dessinerDiplome } from "@/lib/examens/diplome";
 import { nomImprimable } from "@/lib/examens/diplome-modele";
-import { lireAppreciation, lireNoteManuelle, lireResultat, niveauAPasser, type AppreciationId } from "@/lib/examens/core";
+import { lireNoteManuelle, lireResultat, niveauAPasser } from "@/lib/examens/core";
 import {
-  completerLaGrille,
   confirmerEnvoiDiplome,
   creerExamen,
   enregistrerExamen,
@@ -23,9 +22,12 @@ import {
   reserverEnvoiDiplome,
   rouvrirExamen,
   supprimerExamen,
+  type IssueEnregistrement,
+  type SaisieExamen,
 } from "@/lib/examens/queries";
-import { DATE_EXAMEN_MIN, refusAvecSaisie, type EtatExamen } from "@/lib/examens/saisie";
-import { estNiveau } from "@/lib/niveaux";
+import { DATE_EXAMEN_MIN, lireNotes, refusAvecSaisie, type EtatExamen } from "@/lib/examens/saisie";
+import { grillePourNiveau } from "@/lib/examens/grille";
+import { estNiveau, type NiveauId } from "@/lib/niveaux";
 
 /**
  * Les gestes de l'administration sur les examens de niveau.
@@ -89,8 +91,58 @@ function revalider(id?: number): void {
 }
 
 /**
- * Les refus qui tombent AVANT toute écriture reviennent comme un ÉTAT, avec la saisie (voir
- * `lib/examens/saisie.ts`) : une redirection remonterait la page et ferait perdre ce qui était tapé.
+ * Ce que le document envoie, relu : l'en-tête, les appréciations par numéro de ligne, les observations, le
+ * résultat final. Un refus ici tombe AVANT toute écriture et revient comme un état avec la saisie.
+ * La note n'est jamais lue : le serveur la recalcule d'après les appréciations.
+ */
+function lireSaisie(formData: FormData): { ok: true; saisie: SaisieExamen } | { ok: false; code: string } {
+  const date = lireDate(formData.get("date"));
+  if (!date.ok) return { ok: false, code: date.code };
+  const note = lireNoteManuelle(formData.get("note-manuelle"));
+  if (!note.ok) return { ok: false, code: "note" };
+
+  // Un résultat envoyé mais inconnu est refusé, pas pris pour « en cours » : sinon une valeur
+  // trafiquée ferait croire un examen validé simplement enregistré.
+  const brutResultat = formData.get("resultat");
+  const resultat = lireResultat(brutResultat);
+  if (typeof brutResultat === "string" && brutResultat !== "" && resultat === null) return { ok: false, code: "resultat" };
+
+  return {
+    ok: true,
+    saisie: {
+      examDate: date.date,
+      evaluator: ligneDe(formData.get("evaluatrice")),
+      horse: ligneDe(formData.get("cheval")),
+      place: ligneDe(formData.get("lieu")),
+      observations: texteDe(formData.get("observations")),
+      manualNoteTenths: note.dixiemes,
+      notes: lireNotes(formData),
+      resultat,
+    },
+  };
+}
+
+/**
+ * Le niveau de la fiche vient de monter (« validé » posé à l'instant) : le rôle Discord suit, APRÈS
+ * l'enregistrement et sans le défaire — un échec de Discord se dit (`roles=`), l'examen reste validé.
+ */
+async function apresValidation(page: Page, issue: Extract<IssueEnregistrement, { ok: true }>): Promise<never> {
+  revalidatePath("/admin/staff");
+  const niveau = niveauASynchroniser({ niveau: issue.niveau, active: issue.ficheActive, discordUserId: issue.compte });
+  let avertissement = "";
+  if (niveau) {
+    const r = await appliquerRoleDeNiveau(issue.compte, niveau);
+    if (r.etat !== "ok" && r.etat !== "ignore") avertissement = `&roles=${r.etat}`;
+  }
+  redirect(`${page}?ok=valide${avertissement}`);
+}
+
+/**
+ * Ouvre l'examen ET l'enregistre d'un seul geste : la page « Nouvel examen » est le document du club,
+ * qu'on remplit d'un bout à l'autre. Les refus qui tombent AVANT toute écriture reviennent comme un ÉTAT,
+ * avec la saisie (voir `lib/examens/saisie.ts`) : une redirection remonterait la page et ferait perdre ce
+ * qui était coché. Un résultat refusé APRÈS l'écriture (« incomplet », « note-insuffisante ») redirige
+ * vers l'examen, qui existe alors avec toutes ses cases.
  */
 export async function creerUnExamen(etat: EtatExamen, formData: FormData): Promise<EtatExamen> {
   await requireAdmin();
@@ -109,37 +161,38 @@ export async function creerUnExamen(etat: EtatExamen, formData: FormData): Promi
   }
   if (!fiche || !fiche.active) return refus("fiche");
 
-  // « Le niveau de la fiche » (choix vide) : celui qu'elle doit passer. Un niveau choisi est relu.
+  // Le niveau examiné : celui dont la page AFFICHAIT la grille (`niveau-affiche`) — les `note-<numéro>`
+  // désignent les lignes de CETTE grille, donc c'est elle qu'il faut photographier, même si le niveau de la
+  // fiche a changé entre-temps ou si le menu « Niveau » du navigateur ne dit plus la même chose (formulaire
+  // restauré par le navigateur sans événement). À défaut de `niveau-affiche` (envoi direct), le niveau
+  // choisi, puis celui que la fiche doit passer. Un niveau inconnu est refusé, pas ramené à un autre.
   const saisi = formData.get("niveau");
   if (saisi !== null && saisi !== "" && !estNiveau(saisi)) return refus("niveau");
-  const level = saisi ? (saisi as ReturnType<typeof niveauAPasser>) : niveauAPasser(fiche.niveau);
+  const affiche = formData.get("niveau-affiche");
+  if (affiche !== null && affiche !== "" && !estNiveau(affiche)) return refus("niveau");
+  const level: NiveauId = estNiveau(affiche) ? affiche : estNiveau(saisi) ? saisi : niveauAPasser(fiche.niveau);
 
-  const date = lireDate(formData.get("date"));
-  if (!date.ok) return refus(date.code);
+  const lu = lireSaisie(formData);
+  if (!lu.ok) return refus(lu.code);
   const avecGrille = formData.get("sans-grille") !== "oui";
-  const note = lireNoteManuelle(formData.get("note-manuelle"));
-  if (!note.ok) return refus("note");
+  // Pas de grille pour ce niveau (le club ne l'a pas encore fournie) : refusé AVANT d'écrire, en le disant.
+  if (avecGrille && grillePourNiveau(level) === null) return refus("grille-absente");
 
   let issue;
   try {
-    issue = await creerExamen({
-      staffId,
-      level,
-      examDate: date.date,
-      evaluator: ligneDe(formData.get("evaluatrice")),
-      horse: ligneDe(formData.get("cheval")),
-      place: ligneDe(formData.get("lieu")),
-      withGrid: avecGrille,
-      manualNoteTenths: avecGrille ? null : note.dixiemes,
-    });
+    issue = await creerExamen({ staffId, level, withGrid: avecGrille, saisie: lu.saisie });
   } catch (err) {
     console.error("[examens] création", err);
     return refus("base");
   }
-  if (!issue.ok) return refus(issue.motif);
+  if (!issue.ok && (issue.motif === "fiche" || issue.motif === "grille-absente")) return refus(issue.motif);
 
-  revalider();
-  redirect(`${LISTE}/${issue.id}?ok=${avecGrille ? "cree" : "cree-sans-grille"}`);
+  // L'examen existe, avec toutes ses cases : on repart sur sa page.
+  const page = `${LISTE}/${issue.id}`;
+  revalider(issue.id);
+  if (!issue.ok) refuser(page, issue.motif);
+  if (issue.valideMaintenant) return apresValidation(page, issue);
+  redirect(`${page}?ok=${avecGrille ? "cree" : "cree-sans-grille"}`);
 }
 
 export async function enregistrerUnExamen(etat: EtatExamen, formData: FormData): Promise<EtatExamen> {
@@ -151,35 +204,12 @@ export async function enregistrerUnExamen(etat: EtatExamen, formData: FormData):
   const page = `${LISTE}/${id}`;
   const refus = (code: string) => refusAvecSaisie(etat, code, formData);
 
-  const date = lireDate(formData.get("date"));
-  if (!date.ok) return refus(date.code);
-  const note = lireNoteManuelle(formData.get("note-manuelle"));
-  if (!note.ok) return refus("note");
-
-  // Un résultat envoyé mais inconnu est refusé, pas pris pour « en cours » : sinon une valeur
-  // trafiquée ferait croire un examen validé simplement enregistré.
-  const brutResultat = formData.get("resultat");
-  const resultat = lireResultat(brutResultat);
-  if (typeof brutResultat === "string" && brutResultat !== "" && resultat === null) return refus("resultat");
-
-  const notes = new Map<number, AppreciationId | null>();
-  for (const [cle, valeur] of formData.entries()) {
-    const m = /^note-(\d{1,12})$/.exec(cle);
-    if (m && typeof valeur === "string") notes.set(Number(m[1]), lireAppreciation(valeur));
-  }
+  const lu = lireSaisie(formData);
+  if (!lu.ok) return refus(lu.code);
 
   let issue;
   try {
-    issue = await enregistrerExamen(id, {
-      examDate: date.date,
-      evaluator: ligneDe(formData.get("evaluatrice")),
-      horse: ligneDe(formData.get("cheval")),
-      place: ligneDe(formData.get("lieu")),
-      observations: texteDe(formData.get("observations")),
-      manualNoteTenths: note.dixiemes,
-      notes,
-      resultat,
-    });
+    issue = await enregistrerExamen(id, lu.saisie);
   } catch (err) {
     console.error("[examens] enregistrement", err);
     return refus("base");
@@ -193,17 +223,7 @@ export async function enregistrerUnExamen(etat: EtatExamen, formData: FormData):
     refuser(page, issue.motif);
   }
   if (!issue.valideMaintenant) redirect(`${page}?ok=enregistre`);
-
-  // Le niveau de la fiche vient de monter : le rôle Discord suit, APRÈS l'enregistrement et sans le
-  // défaire — un échec de Discord se dit (`roles=`), l'examen reste validé.
-  revalidatePath("/admin/staff");
-  const niveau = niveauASynchroniser({ niveau: issue.niveau, active: issue.ficheActive, discordUserId: issue.compte });
-  let avertissement = "";
-  if (niveau) {
-    const r = await appliquerRoleDeNiveau(issue.compte, niveau);
-    if (r.etat !== "ok" && r.etat !== "ignore") avertissement = `&roles=${r.etat}`;
-  }
-  redirect(`${page}?ok=valide${avertissement}`);
+  return apresValidation(page, issue);
 }
 
 export async function rouvrirUnExamen(formData: FormData): Promise<void> {
@@ -239,24 +259,6 @@ export async function supprimerUnExamen(formData: FormData): Promise<void> {
   revalider(id);
   if (!issue.ok) refuser(issue.motif === "introuvable" ? LISTE : `${LISTE}/${id}`, issue.motif);
   redirect(LISTE);
-}
-
-export async function completerUneGrille(formData: FormData): Promise<void> {
-  await requireAdmin();
-  await requirePermission("examens");
-  const id = idDe(formData.get("id"));
-  if (!id) refuser(LISTE, "introuvable");
-  const page = `${LISTE}/${id}`;
-
-  let issue;
-  try {
-    issue = await completerLaGrille(id);
-  } catch (err) {
-    panne("grille", err, page);
-  }
-  revalider(id);
-  if (!issue.ok) refuser(issue.motif === "introuvable" ? LISTE : page, issue.motif);
-  redirect(`${page}?ok=${issue.ajoutees ? "ajoutees" : "rien-a-ajouter"}`);
 }
 
 /**

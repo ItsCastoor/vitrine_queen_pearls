@@ -50,8 +50,8 @@ export default async function ExamensPage({
 
       {examens.length === 0 ? (
         <p className="mt-10 text-sm text-ink/70">
-          Aucun examen pour l&apos;instant. Un examen se crée pour une fiche et un niveau ; sa grille est composée
-          d&apos;après le Dictionnaire.
+          Aucun examen pour l&apos;instant. « Nouvel examen » ouvre la grille d&apos;évaluation du club : on la remplit
+          en cochant chaque ligne, et la note sur 20 se calcule toute seule.
         </p>
       ) : (
         <div className="mt-8 overflow-x-auto">
