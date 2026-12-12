@@ -204,6 +204,52 @@ export const figures = mysqlTable("figures", {
   updatedAt: updatedAt(),
 }, (t) => [index("figures_level").on(t.level, t.sortOrder)]);
 
+/**
+ * Un examen de niveau passé par une membre (`lib/examens/core.ts`). Supprimé avec sa fiche (clé
+ * étrangère) : un examen sans titulaire n'a pas de sens. Tables créées par `npm run db:setup-examens`.
+ */
+export const exams = mysqlTable("exams", {
+  id: id(),
+  staffId: bigint("staff_id", { mode: "number", unsigned: true }).notNull(),
+  /** Le niveau EXAMINÉ (`debutant` | `intermediaire` | `avance`) : réussi, il ouvre celui d'au-dessus. */
+  level: varchar("level", { length: 16 }).notNull(),
+  examDate: date("exam_date", { mode: "string" }).notNull(),
+  /** Texte libre (qui a évalué), proposé avec le nom de l'administratrice connectée. */
+  evaluator: varchar("evaluator", { length: 191 }),
+  horse: varchar("horse", { length: 191 }),
+  place: varchar("place", { length: 191 }),
+  observations: text("observations"),
+  /** `valide` | `a_retravailler` | `nouvelle_evaluation` ; `NULL` = en cours. */
+  result: varchar("result", { length: 24 }),
+  /** 0 : reprise d'un examen passé avant le site, sans grille (la note est alors facultative). */
+  withGrid: boolean("with_grid").notNull().default(true),
+  /** Reprise sans grille : la note du procès-verbal, en DIXIÈMES (0 à 200). */
+  manualNoteTenths: int("manual_note_tenths"),
+  /** Posé UNE fois, au passage à « validé » : c'est lui qui dit que le niveau de la fiche a déjà monté. */
+  validatedAt: timestamp("validated_at"),
+  diplomaSentAt: timestamp("diploma_sent_at"),
+  /** Le message Discord du diplôme (pour le retrouver si on le renvoie). */
+  diplomaMessageId: varchar("diploma_message_id", { length: 32 }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index("exams_staff").on(t.staffId, t.examDate)]);
+
+/**
+ * Une ligne de la grille d'un examen : PHOTOGRAPHIÉE à la création (`label`, `kind`), pour que
+ * modifier ou supprimer une entrée du Dictionnaire ne réécrive pas l'histoire d'un examen passé.
+ * `figure_id` n'est PAS une clé étrangère : il ne sert qu'à repérer ce qu'on peut rajouter.
+ */
+export const examItems = mysqlTable("exam_items", {
+  id: id(),
+  examId: bigint("exam_id", { mode: "number", unsigned: true }).notNull(),
+  figureId: bigint("figure_id", { mode: "number", unsigned: true }),
+  label: varchar("label", { length: 191 }).notNull(),
+  kind: varchar("kind", { length: 16 }).notNull().default("figure"),
+  /** `acquis` | `en_cours` | `non_maitrise` ; `NULL` = pas encore noté. */
+  rating: varchar("rating", { length: 16 }),
+  sortOrder: int("sort_order").notNull().default(0),
+}, (t) => [index("exam_items_exam").on(t.examId, t.sortOrder)]);
+
 
 export const partners = mysqlTable("partners", {
   id: id(),

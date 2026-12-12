@@ -108,6 +108,7 @@ Magazine de luxe (Vogue), académie prestigieuse (papeterie, sceaux), univers ro
 | `/admin/presences`      | Suivi des présences (tableau, semaine, vue d'ensemble) |
 | `/admin/tenues`         | CRUD uniformes                    |
 | `/admin/dictionnaire`   | Figures et bases de dressage, par niveau |
+| `/admin/examens`        | Examens de niveau : grille notée en direct, diplôme envoyé sur Discord |
 | `/admin/partenaires`    | CRUD partenaires                  |
 | `/admin/faq`            | CRUD FAQ                          |
 | `/admin/livre-or`       | Modération du livre d'or          |
@@ -177,6 +178,7 @@ Installés par `npm run db:setup-planning` (additif, rejouable) ; détail des r�
 - **`staff_description_requests`** — description publique proposée par un membre, publiée après validation.
 - **`staff_private_infos`** — infos privées d'un membre (une ligne par info), supprimées avec la fiche (`ON DELETE CASCADE`).
 - **`figures`** — le Dictionnaire : une entrée par figure ou base de dressage (`kind`), rangée par niveau (`level`). Installée, avec la colonne **`staff.niveau`**, par `npm run db:setup-niveaux`.
+- **`exams`**, **`exam_items`** — les examens de niveau d'une fiche (`ON DELETE CASCADE` depuis `staff`) et les lignes de leur grille, photographiées à la création (`label`, `kind` : modifier le Dictionnaire ensuite ne réécrit pas l'histoire). Installées par `npm run db:setup-examens`.
 
 ### Médias
 - **`media`** (`id`, `filename`, `path`, `mime`, `size`, `uploaded_at`)

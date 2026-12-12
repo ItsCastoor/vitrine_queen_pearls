@@ -31,6 +31,8 @@ export default async function AdminDashboard() {
     // Les présences n'ont pas de ressource dans le registre : l'accès rapide est le
     // seul lien du tableau de bord vers cet écran (module « absences »).
     { key: "absences" as ModuleKey,   label: "Présences", href: "/admin/presences" },
+    // Idem pour les examens de niveau (module « examens »).
+    { key: "examens" as ModuleKey,    label: "Examens", href: "/admin/examens" },
     { key: "parametres" as ModuleKey, label: "Paramètres", href: "/admin/parametres", always: true },
     { key: "membres" as ModuleKey,    label: "Membres admin", href: "/admin/membres" },
     { key: "roles" as ModuleKey,      label: "Rôles & permissions", href: "/admin/roles" },
@@ -54,7 +56,7 @@ export default async function AdminDashboard() {
             </Link>
           ))}
         </div>
-      ) : (
+      ) : accessibleNav.length > 0 || specialLinks.some((l) => !l.always) ? null : (
         <div className="qp-card mt-10 p-10 text-center font-serif text-greypearl">
           Aucun module accessible. Contactez un administrateur pour obtenir des droits d&apos;accès.
         </div>

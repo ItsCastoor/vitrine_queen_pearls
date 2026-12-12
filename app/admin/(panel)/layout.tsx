@@ -17,7 +17,7 @@ export default async function PanelLayout({
         badges={badges}
         permissions={session.permissions ?? []}
       />
-      <main className="flex-1 overflow-x-hidden px-6 py-8 lg:px-10 min-w-0">{children}</main>
+      <main className="flex-1 overflow-x-clip px-6 py-8 lg:px-10 min-w-0">{children}</main>
     </div>
   );
 }

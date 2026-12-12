@@ -1,0 +1,490 @@
+import "server-only";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { examItems, exams, figures, staff } from "@/lib/db/schema";
+import { avecReprise } from "@/lib/membre/reprise";
+import { estNiveau, normaliserNiveau, type NiveauId } from "@/lib/niveaux";
+import type { Figure } from "@/lib/dictionnaire/core";
+import {
+  bilanDeLaGrille,
+  bilanDepuisCompteurs,
+  composerGrille,
+  lignesAjoutees,
+  lireAppreciation,
+  lireResultat,
+  niveauApresValidation,
+  verifierResultat,
+  type AppreciationId,
+  type Bilan,
+  type MotifDeRefus,
+  type ResultatId,
+} from "./core";
+
+/**
+ * Lectures et écritures des examens. Les lectures LÈVENT (une liste vide se lirait « aucun examen »),
+ * les écritures sont atomiques et rejouées si InnoDB sacrifie la transaction (`avecReprise`).
+ *
+ * Règles d'écriture qui ne se devinent pas :
+ * - **Le serveur recalcule tout** : la note vue pendant la saisie n'est qu'un confort. Les
+ *   appréciations reçues sont relues (`lireAppreciation`), seules les lignes DE CET examen sont
+ *   touchées, et le droit de poser « validé » se juge sur les lignes telles qu'elles sont en base
+ *   APRÈS écriture, jamais sur ce que le formulaire prétend.
+ * - **Un examen validé est verrouillé** : plus de notes, plus de suppression, tant qu'on ne l'a pas
+ *   rouvert. Sans cela on pouvait retoucher les notes d'un examen déjà couronné d'un diplôme.
+ * - **Les appréciations sont enregistrées même quand le résultat est refusé** : refuser « validé »
+ *   (grille incomplète, moins de 10) ne doit pas jeter une demi-heure de notation.
+ * - **Valider monte le niveau de la fiche UNE fois**, dans la même transaction que le résultat
+ *   (`validated_at` le date) : un niveau sans résultat, ou un résultat sans niveau, ne peut pas exister.
+ *   Jamais de baisse (`niveauApresValidation`) ; rouvrir ne baisse pas non plus.
+ * - Verrous : l'examen d'abord, puis la fiche.
+ */
+
+export interface ExamenListe {
+  id: number;
+  staffId: number;
+  nom: string;
+  level: string;
+  examDate: string;
+  result: ResultatId | null;
+  withGrid: boolean;
+  manualNoteTenths: number | null;
+  validatedAt: Date | null;
+  diplomaSentAt: Date | null;
+  /** Un envoi a été lancé sans être confirmé ni rendu : interrompu, ou encore en route. */
+  envoiReserve: boolean;
+  bilan: Bilan;
+}
+
+export async function listeDesExamens(): Promise<ExamenListe[]> {
+  const [rows, comptes] = await Promise.all([
+    db
+      .select({
+        id: exams.id,
+        staffId: exams.staffId,
+        nom: staff.name,
+        level: exams.level,
+        examDate: exams.examDate,
+        result: exams.result,
+        withGrid: exams.withGrid,
+        manualNoteTenths: exams.manualNoteTenths,
+        validatedAt: exams.validatedAt,
+        diplomaSentAt: exams.diplomaSentAt,
+        diplomaMessageId: exams.diplomaMessageId,
+      })
+      .from(exams)
+      .innerJoin(staff, eq(staff.id, exams.staffId))
+      .orderBy(desc(exams.examDate), desc(exams.id)),
+    db
+      .select({
+        examId: examItems.examId,
+        lignes: sql<number>`COUNT(*)`,
+        notees: sql<number>`SUM(CASE WHEN ${examItems.rating} IS NULL THEN 0 ELSE 1 END)`,
+        points: sql<number>`SUM(CASE ${examItems.rating} WHEN 'acquis' THEN 2 WHEN 'en_cours' THEN 1 ELSE 0 END)`,
+      })
+      .from(examItems)
+      .groupBy(examItems.examId),
+  ]);
+  const parExamen = new Map(comptes.map((c) => [c.examId, c]));
+  return rows.map((r) => {
+    const c = parExamen.get(r.id);
+    const { diplomaMessageId, ...ligne } = r;
+    return {
+      ...ligne,
+      envoiReserve: diplomaMessageId === ENVOI_RESERVE,
+      result: lireResultat(r.result),
+      bilan: bilanDepuisCompteurs(Number(c?.lignes ?? 0), Number(c?.notees ?? 0), Number(c?.points ?? 0)),
+    };
+  });
+}
+
+export interface LigneExamen {
+  id: number;
+  figureId: number | null;
+  label: string;
+  kind: "base" | "figure";
+  rating: AppreciationId | null;
+}
+
+export interface ExamenComplet {
+  id: number;
+  staffId: number;
+  level: NiveauId;
+  examDate: string;
+  evaluator: string | null;
+  horse: string | null;
+  place: string | null;
+  observations: string | null;
+  result: ResultatId | null;
+  withGrid: boolean;
+  manualNoteTenths: number | null;
+  validatedAt: Date | null;
+  diplomaSentAt: Date | null;
+  /** Un envoi a été lancé sans être confirmé ni rendu : interrompu, ou encore en route. */
+  envoiReserve: boolean;
+  updatedAt: Date;
+  fiche: { nom: string; niveau: string | null; active: boolean; discordUserId: string | null };
+  lignes: LigneExamen[];
+}
+
+export async function examenComplet(id: number): Promise<ExamenComplet | null> {
+  const [e] = await db
+    .select({
+      id: exams.id,
+      staffId: exams.staffId,
+      level: exams.level,
+      examDate: exams.examDate,
+      evaluator: exams.evaluator,
+      horse: exams.horse,
+      place: exams.place,
+      observations: exams.observations,
+      result: exams.result,
+      withGrid: exams.withGrid,
+      manualNoteTenths: exams.manualNoteTenths,
+      validatedAt: exams.validatedAt,
+      diplomaSentAt: exams.diplomaSentAt,
+      diplomaMessageId: exams.diplomaMessageId,
+      updatedAt: exams.updatedAt,
+      nom: staff.name,
+      niveau: staff.niveau,
+      active: staff.isActive,
+      discordUserId: staff.discordUserId,
+    })
+    .from(exams)
+    .innerJoin(staff, eq(staff.id, exams.staffId))
+    .where(eq(exams.id, id))
+    .limit(1);
+  if (!e) return null;
+  // Un niveau d'examen illisible en base (écrit à la main) : l'examen n'est pas servi plutôt que mal compris.
+  if (!estNiveau(e.level)) throw new Error(`Examen ${id} : niveau « ${e.level} » inconnu.`);
+
+  const items = await db
+    .select()
+    .from(examItems)
+    .where(eq(examItems.examId, id))
+    .orderBy(asc(examItems.sortOrder), asc(examItems.id));
+
+  return {
+    id: e.id,
+    staffId: e.staffId,
+    level: e.level,
+    examDate: e.examDate,
+    evaluator: e.evaluator,
+    horse: e.horse,
+    place: e.place,
+    observations: e.observations,
+    result: lireResultat(e.result),
+    withGrid: e.withGrid,
+    manualNoteTenths: e.manualNoteTenths,
+    validatedAt: e.validatedAt,
+    diplomaSentAt: e.diplomaSentAt,
+    envoiReserve: e.diplomaMessageId === ENVOI_RESERVE,
+    updatedAt: e.updatedAt,
+    fiche: { nom: e.nom, niveau: e.niveau, active: e.active, discordUserId: e.discordUserId },
+    lignes: items.map((i) => ({
+      id: i.id,
+      figureId: i.figureId,
+      label: i.label,
+      kind: i.kind === "base" ? "base" : "figure",
+      rating: lireAppreciation(i.rating),
+    })),
+  };
+}
+
+/** Les fiches qui peuvent passer un examen : les actives, par nom. */
+export async function fichesPourExamen(): Promise<{ id: number; nom: string; niveau: string | null }[]> {
+  const rows = await db
+    .select({ id: staff.id, nom: staff.name, niveau: staff.niveau })
+    .from(staff)
+    .where(eq(staff.isActive, true))
+    .orderBy(asc(staff.name));
+  return rows;
+}
+
+/** La fiche d'un examen à créer : son niveau (celui qu'elle doit passer) et si elle est active. */
+export async function ficheExamen(id: number): Promise<{ niveau: string | null; active: boolean } | null> {
+  const [f] = await db.select({ niveau: staff.niveau, active: staff.isActive }).from(staff).where(eq(staff.id, id)).limit(1);
+  return f ?? null;
+}
+
+/** Les entrées publiées du Dictionnaire, en `Figure` : la matière de la grille. */
+async function figuresPubliees(lecteur: Pick<typeof db, "select"> = db): Promise<Figure[]> {
+  const rows = await lecteur
+    .select({
+      id: figures.id,
+      name: figures.name,
+      kind: figures.kind,
+      level: figures.level,
+      description: figures.description,
+      imageUrl: figures.imageUrl,
+      videoUrl: figures.videoUrl,
+      sortOrder: figures.sortOrder,
+    })
+    .from(figures)
+    .where(eq(figures.isPublished, true));
+  return rows;
+}
+
+/* ─── Écritures ───────────────────────────────────────────────────────────── */
+
+export interface NouvelExamen {
+  staffId: number;
+  level: NiveauId;
+  examDate: string;
+  evaluator: string | null;
+  horse: string | null;
+  place: string | null;
+  withGrid: boolean;
+  manualNoteTenths: number | null;
+}
+
+export type IssueCreation = { ok: true; id: number } | { ok: false; motif: "fiche" | "grille-vide" };
+
+/** Crée l'examen et PHOTOGRAPHIE sa grille d'après le Dictionnaire d'aujourd'hui. */
+export async function creerExamen(e: NouvelExamen): Promise<IssueCreation> {
+  return avecReprise(() =>
+    db.transaction(async (tx) => {
+      const [fiche] = await tx.select({ active: staff.isActive }).from(staff).where(eq(staff.id, e.staffId)).limit(1);
+      if (!fiche || !fiche.active) return { ok: false, motif: "fiche" } as const;
+
+      const grille = e.withGrid ? composerGrille(await figuresPubliees(tx), e.level) : [];
+      if (e.withGrid && grille.length === 0) return { ok: false, motif: "grille-vide" } as const;
+
+      const [res] = await tx.insert(exams).values({
+        staffId: e.staffId,
+        level: e.level,
+        examDate: e.examDate,
+        evaluator: e.evaluator,
+        horse: e.horse,
+        place: e.place,
+        withGrid: e.withGrid,
+        manualNoteTenths: e.withGrid ? null : e.manualNoteTenths,
+      });
+      const id = Number(res.insertId);
+      if (grille.length > 0) {
+        await tx.insert(examItems).values(
+          grille.map((l, i) => ({ examId: id, figureId: l.figureId, label: l.label, kind: l.kind, sortOrder: i + 1 })),
+        );
+      }
+      return { ok: true, id } as const;
+    }),
+  );
+}
+
+export interface SaisieExamen {
+  examDate: string;
+  evaluator: string | null;
+  horse: string | null;
+  place: string | null;
+  observations: string | null;
+  /** Reprise sans grille seulement : la note du procès-verbal, en dixièmes. */
+  manualNoteTenths: number | null;
+  /** Les appréciations reçues, par identifiant de ligne. Une ligne absente d'ici ne bouge pas. */
+  notes: ReadonlyMap<number, AppreciationId | null>;
+  resultat: ResultatId | null;
+}
+
+export type IssueEnregistrement =
+  | { ok: false; motif: "introuvable" | "verrouille" }
+  /** Tout est enregistré SAUF le résultat, refusé pour `motif`. */
+  | { ok: false; motif: MotifDeRefus; enregistre: true }
+  | {
+      ok: true;
+      /** Posé à l'instant : le niveau de la fiche vient (peut-être) de monter. */
+      valideMaintenant: boolean;
+      niveau: NiveauId | null;
+      compte: string | null;
+      ficheActive: boolean;
+    };
+
+export async function enregistrerExamen(id: number, s: SaisieExamen): Promise<IssueEnregistrement> {
+  return avecReprise(() =>
+    db.transaction(async (tx): Promise<IssueEnregistrement> => {
+      const [e] = await tx.select().from(exams).where(eq(exams.id, id)).limit(1).for("update");
+      if (!e) return { ok: false, motif: "introuvable" };
+      if (e.validatedAt !== null) return { ok: false, motif: "verrouille" };
+
+      // Les lignes de CET examen seulement : un identifiant d'une autre grille est ignoré.
+      const lignes = await tx.select().from(examItems).where(eq(examItems.examId, id));
+      const apres = lignes.map((l) => ({
+        id: l.id,
+        avant: lireAppreciation(l.rating),
+        rating: s.notes.has(l.id) ? s.notes.get(l.id)! : lireAppreciation(l.rating),
+      }));
+      for (const l of apres) {
+        if (l.rating !== l.avant) await tx.update(examItems).set({ rating: l.rating }).where(and(eq(examItems.id, l.id), eq(examItems.examId, id)));
+      }
+
+      const manuelle = e.withGrid ? null : s.manualNoteTenths;
+      const verdict = verifierResultat(s.resultat, {
+        avecGrille: e.withGrid,
+        lignes: apres,
+        noteManuelleDixiemes: manuelle,
+      });
+      const resultat = verdict.ok ? s.resultat : lireResultat(e.result);
+      const valideMaintenant = verdict.ok && resultat === "valide";
+
+      await tx
+        .update(exams)
+        .set({
+          examDate: s.examDate,
+          evaluator: s.evaluator,
+          horse: s.horse,
+          place: s.place,
+          observations: s.observations,
+          manualNoteTenths: manuelle,
+          result: resultat,
+          ...(valideMaintenant ? { validatedAt: sql`CURRENT_TIMESTAMP` } : {}),
+        })
+        .where(eq(exams.id, id));
+
+      if (!verdict.ok) return { ok: false, motif: verdict.motif, enregistre: true };
+      if (!valideMaintenant) return { ok: true, valideMaintenant: false, niveau: null, compte: null, ficheActive: false };
+
+      // Valider fait passer la fiche au niveau d'au-dessus — jamais plus bas que ce qu'elle a.
+      const [fiche] = await tx
+        .select({ niveau: staff.niveau, compte: staff.discordUserId, active: staff.isActive })
+        .from(staff)
+        .where(eq(staff.id, e.staffId))
+        .limit(1)
+        .for("update");
+      const niveau = niveauApresValidation(fiche?.niveau, e.level as NiveauId);
+      if (fiche && normaliserNiveau(fiche.niveau) !== niveau) {
+        await tx.update(staff).set({ niveau }).where(eq(staff.id, e.staffId));
+      }
+      return { ok: true, valideMaintenant: true, niveau, compte: fiche?.compte ?? null, ficheActive: fiche?.active ?? false };
+    }),
+  );
+}
+
+export type IssueSimple =
+  | { ok: true }
+  | { ok: false; motif: "introuvable" | "verrouille" | "non-valide" | "deja-ouvert" | "sans-grille" };
+
+/** Rouvre un examen validé : plus de résultat, plus de verrou. Le niveau de la fiche n'est PAS baissé. */
+export async function rouvrirExamen(id: number): Promise<IssueSimple> {
+  return avecReprise(() =>
+    db.transaction(async (tx): Promise<IssueSimple> => {
+      const [e] = await tx.select({ validatedAt: exams.validatedAt }).from(exams).where(eq(exams.id, id)).limit(1).for("update");
+      if (!e) return { ok: false, motif: "introuvable" };
+      if (e.validatedAt === null) return { ok: false, motif: "deja-ouvert" };
+      await tx.update(exams).set({ validatedAt: null, result: null }).where(eq(exams.id, id));
+      return { ok: true };
+    }),
+  );
+}
+
+export async function supprimerExamen(id: number): Promise<IssueSimple> {
+  return avecReprise(() =>
+    db.transaction(async (tx): Promise<IssueSimple> => {
+      const [e] = await tx.select({ validatedAt: exams.validatedAt }).from(exams).where(eq(exams.id, id)).limit(1).for("update");
+      if (!e) return { ok: false, motif: "introuvable" };
+      if (e.validatedAt !== null) return { ok: false, motif: "verrouille" };
+      await tx.delete(exams).where(eq(exams.id, id));
+      return { ok: true };
+    }),
+  );
+}
+
+/** Ajoute à la grille ce qui a été ajouté au Dictionnaire depuis la création. Rien n'est retiré. */
+export async function completerLaGrille(id: number): Promise<IssueSimple & { ajoutees?: number }> {
+  return avecReprise(() =>
+    db.transaction(async (tx) => {
+      const [e] = await tx.select().from(exams).where(eq(exams.id, id)).limit(1).for("update");
+      if (!e) return { ok: false, motif: "introuvable" } as const;
+      if (e.validatedAt !== null) return { ok: false, motif: "verrouille" } as const;
+      if (!e.withGrid || !estNiveau(e.level)) return { ok: false, motif: "sans-grille" } as const;
+
+      const existantes = await tx.select().from(examItems).where(eq(examItems.examId, id));
+      const voulues = composerGrille(await figuresPubliees(tx), e.level);
+      const aAjouter = lignesAjoutees(existantes, voulues);
+      if (aAjouter.length > 0) {
+        const suite = existantes.reduce((m, l) => Math.max(m, l.sortOrder), 0);
+        await tx.insert(examItems).values(
+          aAjouter.map((l, i) => ({ examId: id, figureId: l.figureId, label: l.label, kind: l.kind, sortOrder: suite + i + 1 })),
+        );
+      }
+      return { ok: true, ajoutees: aAjouter.length } as const;
+    }),
+  );
+}
+
+/* ─── L'envoi du diplôme : réserver, envoyer, confirmer ou rendre ───────────── */
+
+/** Ce que `diploma_message_id` porte pendant qu'un envoi est en route : la réservation. */
+export const ENVOI_RESERVE = "reservation";
+/** Un envoi (réservé ou fini) de moins d'une minute fait refuser un second geste, renvoi coché ou non. */
+export const DELAI_ENVOI_SECONDES = 60;
+
+export interface EnvoiPrecedent {
+  envoyeLe: Date | null;
+  messageId: string | null;
+}
+
+export type IssueReservation =
+  | { ok: true; precedent: EnvoiPrecedent }
+  | { ok: false; motif: "introuvable" | "non-valide" | "deja-envoye" | "envoi-en-cours" };
+
+/**
+ * Réserve l'envoi AVANT de poster, sous verrou : deux sessions qui cliquent ensemble ne postent plus
+ * deux diplômes (un « déjà envoyé » lu puis écrit après le POST ne protégeait que d'un double clic dans
+ * un seul onglet). Même principe que les rappels : un doublon dans le salon ne se rattrape pas, un
+ * envoi manqué si. L'âge se mesure par la base elle-même, pour ne pas dépendre de deux horloges.
+ */
+export async function reserverEnvoiDiplome(id: number, renvoi: boolean): Promise<IssueReservation> {
+  return avecReprise(() =>
+    db.transaction(async (tx): Promise<IssueReservation> => {
+      const [e] = await tx
+        .select({
+          validatedAt: exams.validatedAt,
+          envoyeLe: exams.diplomaSentAt,
+          messageId: exams.diplomaMessageId,
+          age: sql<number | null>`TIMESTAMPDIFF(SECOND, ${exams.diplomaSentAt}, CURRENT_TIMESTAMP)`,
+        })
+        .from(exams)
+        .where(eq(exams.id, id))
+        .limit(1)
+        .for("update");
+      if (!e) return { ok: false, motif: "introuvable" };
+      if (e.validatedAt === null) return { ok: false, motif: "non-valide" };
+      if (e.envoyeLe !== null) {
+        if (e.age !== null && Number(e.age) < DELAI_ENVOI_SECONDES) return { ok: false, motif: "envoi-en-cours" };
+        if (!renvoi) return { ok: false, motif: "deja-envoye" };
+      }
+      await tx
+        .update(exams)
+        .set({ diplomaSentAt: sql`CURRENT_TIMESTAMP`, diplomaMessageId: ENVOI_RESERVE })
+        .where(eq(exams.id, id));
+      return { ok: true, precedent: { envoyeLe: e.envoyeLe, messageId: e.messageId } };
+    }),
+  );
+}
+
+/** Le diplôme est dans le salon : la réservation devient l'envoi (message retrouvable). */
+export async function confirmerEnvoiDiplome(id: number, messageId: string | null): Promise<void> {
+  await db
+    .update(exams)
+    .set({ diplomaMessageId: messageId })
+    .where(and(eq(exams.id, id), eq(exams.diplomaMessageId, ENVOI_RESERVE)));
+}
+
+/**
+ * L'envoi n'a pas eu lieu : on rend la réservation, l'état d'avant revient. Ne lève pas ; rend `false`
+ * si la base n'a pas pu la rendre (l'examen resterait marqué « envoyé » : l'appelant le DIT).
+ */
+export async function rendreEnvoiDiplome(id: number, precedent: EnvoiPrecedent): Promise<boolean> {
+  try {
+    await db
+      .update(exams)
+      .set({ diplomaSentAt: precedent.envoyeLe, diplomaMessageId: precedent.messageId })
+      .where(and(eq(exams.id, id), eq(exams.diplomaMessageId, ENVOI_RESERVE)));
+    return true;
+  } catch (err) {
+    console.error("[diplomes] réservation non rendue (l'examen paraîtra « envoyé »)", err);
+    return false;
+  }
+}
+
+/** Le bilan d'un examen chargé, pour l'afficher sans le recalculer à la main côté page. */
+export function bilanDe(e: Pick<ExamenComplet, "lignes">): Bilan {
+  return bilanDeLaGrille(e.lignes);
+}

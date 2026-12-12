@@ -52,6 +52,7 @@ export function AdminSidebar({
 
   const visibleResources = RESOURCE_NAV.filter((r) => can(r.key));
   const peutVoirPresences = can("absences");
+  const peutVoirExamens = can("examens");
 
   return (
     <aside className="w-full shrink-0 border-b border-or/20 bg-nacre lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:overflow-y-auto lg:border-r lg:border-b-0">
@@ -90,6 +91,18 @@ export function AdminSidebar({
                 <span>Présences</span>
               </Link>
             )}
+          </>
+        )}
+
+        {/* Les examens de niveau sont de l'administratif du club, pas du contenu du site : un groupe à
+            part, loin du Dictionnaire dont ils ne sont qu'un lecteur (module « examens », écran
+            /admin/examens, qui n'est pas une ressource du registre). */}
+        {peutVoirExamens && (
+          <>
+            <p className="qp-overline mt-5 mb-2 px-4">Administratif</p>
+            <Link href="/admin/examens" className={linkClass("/admin/examens", true)}>
+              <span>Examens</span>
+            </Link>
           </>
         )}
 
